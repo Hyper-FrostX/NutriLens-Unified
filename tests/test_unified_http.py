@@ -134,7 +134,24 @@ def test_label_ocr_rule_analysis_and_history(client):
     assert client.get(f"/api/label/scans/{scan_id}", headers=headers).is_success
     assert client.get("/api/label/scans").status_code == 401
 
-
+    criteria = {"sugar_g": 9, "sugar_unit": "g", "sodium_mg": 100, "sodium_unit": "mg"}
+    for name, basis in (("Lower sugar wheat biscuits", "per_100g"), ("Noncomparable drink", "per_100ml")):
+        stored = client.post("/api/label/analyze/product", headers=headers, json={
+            **criteria, "product_name": name, "basis": basis, "save_to_history": True,
+        })
+        stored.raise_for_status()
+        assert stored.json()["saved_scan_id"]
+    compared = client.post("/api/label/analyze/product", headers=headers, json={
+        "product_name": payload["product_name"], "basis": "per_100g",
+        "sugar_g": 28, "sugar_unit": "g", "sodium_mg": 820, "sodium_unit": "mg",
+    })
+    compared.raise_for_status()
+    alternatives = compared.json()["alternatives"]
+    assert alternatives["status"] == "POTENTIAL_ALTERNATIVES"
+    assert [item["product"] for item in alternatives["items"]] == ["Lower sugar wheat biscuits"]
+    assert {item["basis"] for item in alternatives["items"][0]["improvements"]} == {"per_100g"}
+    assert client.get("/api/label/scans", headers=headers).status_code == 200
+    assert len(client.get("/api/label/scans", headers=headers).json()) == 3
 
 def test_two_food_scans_can_finish_concurrently(client):
     image = Path(__file__).parents[1] / "food/frontend/samples/thali.jpg"

@@ -19,6 +19,7 @@ export const additionalNutrientFields = [
   { name: "trans_fat_g", label: "Trans fat", unit: "g" },
   { name: "carbohydrates_g", label: "Carbohydrates", unit: "g" },
   { name: "protein_g", label: "Protein", unit: "g" },
+  { name: "fiber_g", label: "Fiber", unit: "g" },
   { name: "salt_g", label: "Salt", unit: "g" },
 ];
 
@@ -130,6 +131,10 @@ export function prepareReviewData(data) {
           : String(data.nutrients[name].value),
       ])
     ),
+    nutrientUnits: Object.fromEntries(nutrientFields.map(({ name, unit }) => {
+      const extracted = data.nutrients?.[name];
+      return [name, extracted?.value == null ? unit : extracted.unit ?? null];
+    })),
     additionalNutrients: Object.fromEntries(
       additionalNutrientFields.map(({ name, unit }) => {
         const extracted = data.nutrients?.[name];

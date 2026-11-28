@@ -1,206 +1,213 @@
+import Icon from "../../components/ui/Icon";
 import {
-  formatBasis,
-  formatValue,
-  nutrientLabels,
-} from "./nutritionUtils";
-import { getSectionStatus } from "./productAnalysisUtils";
+  excessMetrics,
+  getAllergenFindings,
+  getExcessAssessment,
+  getFlaggedIngredients,
+  getHealthierAlternatives,
+  getHealthScore,
+  getLabelAmount,
+  getNutritionBasis,
+  nutritionMetrics,
+} from "./labelResults.js";
 
-function scoreColor(score) {
-  if (score >= 75) return "var(--ok)";
-  if (score >= 45) return "var(--warn)";
-  return "var(--danger)";
-}
-
-function statusChipClass(nutrient) {
-  if (nutrient.needs_review || typeof nutrient.status !== "string") return "chip";
-  const normalized = nutrient.status.toLowerCase();
-  if (normalized.includes("high") || normalized.includes("excess")) return "chip chip--danger";
-  if (normalized.includes("moderate") || normalized.includes("caution")) return "chip chip--warn";
-  if (normalized.includes("low") || normalized.includes("good") || normalized.includes("within")) {
-    return "chip chip--brand";
-  }
-  return "chip";
-}
-
-export default function NutritionReport({
-  analysisResult,
-  resultSectionRef,
-  expertMode,
-}) {
-  const nutrition = analysisResult.nutrition_analysis ?? analysisResult;
-  const hasExcessNutrients = Array.isArray(nutrition.excess_nutrients);
-  const scoreAvailable = nutrition.health_score?.status === "available";
-  const scoreVal = scoreAvailable ? Number(nutrition.health_score.score) || 0 : 0;
-  const radius = 46;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference - (Math.min(100, Math.max(0, scoreVal)) / 100) * circumference;
-
+function ResultCard({ id, title, icon, note, children }) {
   return (
-    <div
-      ref={resultSectionRef}
-      className="stack anim-rise"
-      aria-live="polite"
-      tabIndex="-1"
-    >
-      <section className="card card--pad-lg health-score-card stack" aria-labelledby="health-score-title">
-        <div className="card__head">
-          <div>
-            <p className="eyebrow">Nutrient summary</p>
-            <h3 id="health-score-title">Experimental LabelLens Health Score</h3>
-          </div>
-          <span className="chip chip--dot chip--brand" role="status">
-            {scoreAvailable ? "Available" : getSectionStatus(nutrition.health_score)}
+    <section className="card card--pad-lg stack label-result-card" aria-labelledby={id}>
+      <header className="label-result-card__heading">
+        <span className="label-result-icon"><Icon name={icon} size={18} /></span>
+        <div>
+          <h2 id={id}>{title}</h2>
+          {note && <p className="small muted">{note}</p>}
+        </div>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function HealthScore({ score, needsBasis, needsServing }) {
+  const { score: value, coverage } = getHealthScore(score);
+  const color = value >= 75 ? "var(--ok)" : value >= 45 ? "var(--warn)" : "var(--danger)";
+  return (
+    <section className="card card--pad-lg label-score" aria-labelledby="health-score-title">
+      {value !== null && (
+        <div className="health-score-ring" role="img" aria-label={value + " out of 100"}>
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="50" fill="none" stroke="var(--line-strong)" strokeWidth="9" />
+            <circle cx="60" cy="60" r="50" fill="none" stroke={color} strokeWidth="9"
+              strokeLinecap="round" pathLength="100" strokeDasharray={value + " 100"} opacity={value === 0 ? 0 : 1} />
+          </svg>
+          <span className="health-score-ring__center" aria-hidden="true">
+            <strong className="health-score-ring__val">{value}</strong>
+            <span className="health-score-ring__max">/ 100</span>
           </span>
         </div>
-
-        <div className="health-score-ring-wrap">
-          {scoreAvailable ? (
-            <div
-              className="health-score-ring"
-              role="progressbar"
-              aria-label="Experimental LabelLens Health Score"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow={scoreVal}
-              aria-valuetext={`${scoreVal} out of 100`}
-            >
-              <svg viewBox="0 0 112 112" aria-hidden="true">
-                <circle
-                  cx="56"
-                  cy="56"
-                  r={radius}
-                  fill="none"
-                  stroke="var(--surface-3)"
-                  strokeWidth="9"
-                />
-                <circle
-                  cx="56"
-                  cy="56"
-                  r={radius}
-                  fill="none"
-                  stroke={scoreColor(scoreVal)}
-                  strokeWidth="9"
-                  strokeLinecap="round"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={dashOffset}
-                  style={{ transition: "stroke-dashoffset var(--dur-lazy) var(--ease-out)" }}
-                />
-              </svg>
-              <div className="health-score-ring__center">
-                <span className="health-score-ring__val num">{scoreVal}</span>
-                <span className="health-score-ring__max">/ 100</span>
-              </div>
-            </div>
-          ) : (
-            <div className="chip chip--warn">Score unavailable</div>
-          )}
-
-          <div className="grow stack stack--xs">
-            <p className="small strong">
-              {nutrition.health_score?.data_completeness?.text ??
-                "Nutrient completeness unavailable"}
-            </p>
-            {scoreAvailable ? (
-              <p className="small muted">{nutrition.health_score.explanation}</p>
-            ) : (
-              <p className="small muted" role="status">
-                {nutrition.health_score?.explanation ??
-                  "The backend did not return a health-score assessment."}
-              </p>
-            )}
-            {scoreAvailable && (
-              <div className="meter meter--thick" aria-hidden="true">
-                <div
-                  className="meter__fill"
-                  style={{
-                    width: `${scoreVal}%`,
-                    background: scoreColor(scoreVal),
-                  }}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-
-        {expertMode && nutrition.health_score?.factors?.length > 0 && (
-          <ul className="stack stack--xs small muted">
-            {nutrition.health_score.factors.map((factor) => (
-              <li key={factor.category}>• {factor.explanation}</li>
-            ))}
-          </ul>
+      )}
+      <div className="stack stack--xs">
+        <h2 id="health-score-title">Health Score</h2>
+        {value === null && <p className="strong">Score unavailable</p>}
+        {coverage && <p className="small muted">{coverage}</p>}
+        {value === null && (
+          <p className="small muted">
+            {needsBasis ? "Confirm the nutrition basis in Edit Detected Values."
+              : needsServing ? "Add the serving size shown on the label."
+                : "Check the sugar, sodium and saturated fat values on the label."}
+          </p>
         )}
+        <p className="small muted">Prototype nutrient-based score, not an official health rating.</p>
+      </div>
+    </section>
+  );
+}
 
-        <p className="xsmall faint">
-          Experimental LabelLens Health Score — not an official health grade or medical assessment.
-          This prototype formula is not a validated measure of overall health. Ingredient flags are
-          separate and do not affect this score.
-        </p>
-      </section>
+function NutritionOverview({ nutrition, basis }) {
+  return (
+    <ResultCard id="nutrition-overview-title" title="Nutrition Overview" icon="overview"
+      note={[basis.label, basis.serving].filter(Boolean).join(" · ")}>
+      <dl className="label-metrics">
+        {nutritionMetrics.map((metric) => {
+          const amount = getLabelAmount(nutrition.additional_nutrients?.[metric.name]);
+          return (
+            <div className={"label-metric label-metric--" + metric.color} key={metric.name}>
+              <dt>{metric.label}</dt>
+              <dd className="num">
+                {amount ? amount.value : <span aria-label="Not detected">—</span>}
+                <span className="label-metric__unit">{amount?.unit || metric.unit}</span>
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </ResultCard>
+  );
+}
 
-      <section className="card card--pad-lg stack">
-        <div className="card__head">
-          <div>
-            <h3>Excess Nutrient Detection</h3>
-            <p className="small muted">
-              Statuses compare label values with configurable LabelLens project references, not
-              official health grades.
-            </p>
-          </div>
+function ExcessNutrients({ nutrition, basis }) {
+  const rows = new Map((nutrition.excess_nutrients ?? []).map((row) => [row.nutrient, row]));
+  return (
+    <ResultCard id="excess-nutrients-title" title="Excess Nutrient Detection" icon="alert" note={basis.label}>
+      <ul className="label-result-rows">
+        {excessMetrics.map((metric) => {
+          const row = rows.get(metric.name);
+          const amount = getLabelAmount(row);
+          const status = getExcessAssessment(row, nutrition.basis);
+          return (
+            <li className="label-nutrient-row" key={metric.name}>
+              <span className="strong">{metric.label}</span>
+              <span className="small muted num">{amount ? [amount.value, amount.unit].filter(Boolean).join(" ") : "—"}</span>
+              <span className={"label-status label-status--" + status.tone}>{status.label}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </ResultCard>
+  );
+}
+
+function Allergens({ allergens, missingFields }) {
+  const { groups, incomplete } = getAllergenFindings(allergens, missingFields);
+  const visible = groups.filter((group) => group.values.length);
+  return (
+    <ResultCard id="allergens-title" title="Allergens" icon="shield">
+      {visible.length ? (
+        <div className="label-allergens">
+          {visible.map(({ title, values }) => (
+            <div className="stack stack--xs" key={title}>
+              <h3 className="small">{title}</h3>
+              <ul className="ingredient-chips">
+                {values.map((value) => <li className="chip chip--warn" key={value}>{value}</li>)}
+              </ul>
+            </div>
+          ))}
         </div>
+      ) : (
+        <p className="small muted">No allergens detected in the available label information.</p>
+      )}
+      {incomplete && <p className="small muted">Some label information is missing, so these findings may be incomplete.</p>}
+    </ResultCard>
+  );
+}
 
-        <div className="result-list">
-          {hasExcessNutrients ? (
-            nutrition.excess_nutrients.map((nutrient) => (
-              <article className="result-row stack stack--xs" key={nutrient.nutrient}>
-                <div className="result-row__head">
-                  <div>
-                    <span className="strong small">
-                      {nutrientLabels[nutrient.nutrient] ?? nutrient.nutrient}
-                    </span>
-                    <span className="small muted num" style={{ marginLeft: "0.5rem" }}>
-                      {formatValue(nutrient.value)}
-                      {nutrient.value == null || !nutrient.unit ? "" : ` ${nutrient.unit}`}
-                      {nutrient.basis ? ` · ${formatBasis(nutrient.basis)}` : ""}
-                    </span>
+function FlaggedIngredients({ ingredients, additives }) {
+  const findings = getFlaggedIngredients(ingredients, additives);
+  return (
+    <ResultCard id="flagged-ingredients-title" title="Flagged Ingredients" icon="ingredients">
+      {findings.length ? (
+        <ul className="label-result-rows">
+          {findings.map(({ name, level, explanation, evidence }) => (
+            <li className="label-finding stack stack--xs" key={name}>
+              <div className="row row--between">
+                <h3 className="small">{name}</h3>
+                {level && <span className="label-status label-status--warn">{level}</span>}
+              </div>
+              {explanation && <p className="small muted">{explanation.split(/(?<=[.!?])\s+/)[0]}</p>}
+              {evidence.length > 0 && (
+                <details>
+                  <summary className="small">Evidence and context</summary>
+                  <div className="stack stack--xs small muted">
+                    {explanation && <p>{explanation}</p>}
+                    {evidence.map((entry, index) => (
+                      <a href={entry.source_url} key={entry.source_url + index} target="_blank" rel="noreferrer">
+                        {entry.source_name || "View source"}
+                      </a>
+                    ))}
                   </div>
-                  <span className={statusChipClass(nutrient)}>
-                    {nutrient.status ?? "Status not provided"}
-                  </span>
-                </div>
+                </details>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="small muted">
+          {ingredients?.status === "Available" ? "No ingredients were flagged in the available label information."
+            : "An ingredient list is needed to check for concerns."}
+        </p>
+      )}
+    </ResultCard>
+  );
+}
 
-                {nutrient.equivalent_value != null && (
-                  <p className="xsmall faint num">
-                    Serving-size equivalent: {nutrient.equivalent_value} {nutrient.unit}{" "}
-                    {formatBasis(nutrient.equivalent_basis)} · calculated, not separately listed on
-                    the label
-                  </p>
+function HealthierAlternatives({ alternatives }) {
+  const products = getHealthierAlternatives(alternatives);
+  return (
+    <ResultCard id="healthier-alternatives-title" title="Healthier Alternatives" icon="sparkle">
+      {products.length ? (
+        <ul className="label-alternatives">
+          {products.map(({ name, brand, image, advantages, tradeoffs }, index) => {
+            const best = advantages[0];
+            return (
+              <li className="label-finding stack stack--xs" key={name + index}>
+                {image && <img className="label-alternative-image" src={image} alt="" loading="lazy" />}
+                <h3 className="small">{name}</h3>
+                {brand && <p className="small muted">{brand}</p>}
+                <p className="strong small label-advantage">{best.direction} {best.label.toLowerCase()}</p>
+                <p className="small muted num">{best.values} {best.basis}</p>
+                {tradeoffs.length > 0 && (
+                  <p className="small muted">Trade-off: {tradeoffs[0].direction.toLowerCase()} {tradeoffs[0].label.toLowerCase()} ({tradeoffs[0].values} {tradeoffs[0].basis}).</p>
                 )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="small muted">No comparable alternatives are available for this label yet.</p>
+      )}
+    </ResultCard>
+  );
+}
 
-                <p className="small muted">{nutrient.explanation}</p>
-
-                {expertMode && nutrient.threshold_explanation && (
-                  <p className="xsmall faint">
-                    <strong style={{ color: "var(--text)" }}>Project threshold:</strong>{" "}
-                    {nutrient.threshold_explanation}
-                  </p>
-                )}
-
-                {nutrient.needs_review && (
-                  <p className="xsmall" style={{ color: "var(--warn)" }}>
-                    Review the label value, unit, serving size, or basis.
-                  </p>
-                )}
-              </article>
-            ))
-          ) : (
-            <p className="small muted">
-              Nutrient assessment details were not returned by the backend.
-            </p>
-          )}
-        </div>
-
-        {nutrition.note && <p className="xsmall faint">{nutrition.note}</p>}
-      </section>
+export default function NutritionReport({ analysisResult, servingSize, resultSectionRef }) {
+  const nutrition = analysisResult.nutrition_analysis ?? {};
+  const basis = getNutritionBasis(nutrition.basis, servingSize);
+  return (
+    <div className="stack label-report" ref={resultSectionRef} tabIndex={-1} aria-label="Label analysis results">
+      <HealthScore score={nutrition.health_score} needsBasis={!nutrition.basis} needsServing={nutrition.basis === "per_serving" && !basis.serving} />
+      <NutritionOverview nutrition={nutrition} basis={basis} />
+      <ExcessNutrients nutrition={nutrition} basis={basis} />
+      <Allergens allergens={analysisResult.allergen_analysis} missingFields={analysisResult.limitations?.missing_fields} />
+      <FlaggedIngredients ingredients={analysisResult.ingredient_analysis} additives={analysisResult.additive_analysis} />
+      <HealthierAlternatives alternatives={analysisResult.alternatives} />
     </div>
   );
 }

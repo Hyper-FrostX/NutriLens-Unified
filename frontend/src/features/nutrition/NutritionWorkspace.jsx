@@ -1,644 +1,302 @@
 import { useEffect, useRef, useState } from "react";
-
 import LabelReviewForm from "./LabelReviewForm";
 import LabelUploadForm from "./LabelUploadForm";
-import NutritionInputForm from "./NutritionInputForm";
 import NutritionReport from "./NutritionReport";
-import ProductAnalysisSections from "./ProductAnalysisSections";
 import ProductQuestionAnswer from "./ProductQuestionAnswer";
 import { buildProductQuestionContext } from "./productQuestionContext";
 import { revokeInactiveImagePreviewUrls } from "../../components/imagePreviewUrls.js";
 import Icon from "../../components/ui/Icon";
 import Button from "../../components/ui/Button";
+import { getApiErrorMessage, isAcceptedImage, prepareReviewData } from "./nutritionUtils.js";
 import {
-  getApiErrorMessage,
-  isAcceptedImage,
-  additionalNutrientFields,
-  nutrientFields,
-  prepareReviewData,
-} from "./nutritionUtils";
-import {
-  buildLabelCorrections,
-  buildProductAnalysisPayload,
-  isRouteUnavailableStatus,
-  normalizeProductAnalysisResponse,
-  toLegacyLabelPayload,
-} from "./productAnalysisUtils";
+  buildLabelCorrections, buildProductAnalysisPayload, getComplianceStatusLabel,
+  isRouteUnavailableStatus, normalizeProductAnalysisResponse, toLegacyLabelPayload,
+} from "./productAnalysisUtils.js";
+import "../../styles/label-results.css";
 
-const DEFAULT_API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
-).replace(/\/+$/, "");
+const DEFAULT_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "/api/label").replace(/\/+$/, "");
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
-const EMPTY_NUTRIENTS = {
-  sugar_g: "",
-  added_sugar_g: "",
-  sodium_mg: "",
-  saturated_fat_g: "",
+const packagingLabels = {
+  name_of_food: "Product name",
+  ingredient_list: "Ingredients",
+  nutrition_information: "Nutrition information",
+  allergen_declaration: "Allergen declaration",
+  vegetarian_declaration: "Vegetarian symbol",
+  fssai_license_number: "FSSAI license number",
+  net_quantity: "Net quantity",
+  date_markings: "Date markings",
 };
-const EMPTY_ADDITIONAL_NUTRIENTS = Object.fromEntries(
-  additionalNutrientFields.map(({ name, unit }) => [name, { value: "", unit }])
-);
+
+function metadata(extraction) {
+  if (!extraction) return null;
+  return {
+    fields: (extraction.fields ?? []).slice(0, 100).map((field) => ({
+      field_name: field.field_name,
+      field_type: field.field_type,
+      confidence_state: field.confidence_state,
+      ocr_confidence: field.ocr_confidence,
+      processing_method: field.processing_method,
+      review_status: field.review_status,
+      source_region: field.source_region ? {
+        region_type: field.source_region.region_type,
+        source_coordinates: field.source_region.source_coordinates,
+      } : null,
+    })),
+    regions: (extraction.regions ?? []).slice(0, 20).map((region) => ({
+      region_type: region.region_type,
+      source_coordinates: region.source_coordinates,
+      processing_method: region.processing_method,
+      confidence_state: region.confidence_state,
+    })),
+    processing: extraction.processing ?? null,
+    ocr_quality: extraction.ocr_quality ?? null,
+    symbol_detection: extraction.symbol_detection ?? null,
+  };
+}
+
+async function readResponse(response, action) {
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(Array.isArray(data?.detail)
+      ? "Check the label values and try again."
+      : getApiErrorMessage(data, response.status, action));
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Could not read the response. Try again.");
+  }
+  return data;
+}
+
+function PackagingChecks({ report }) {
+  const fields = (report?.mandatory_declarations ?? []).filter((field) => packagingLabels[field.field_name]);
+  if (!fields.length) return null;
+  return (
+    <details className="label-more">
+      <summary>Packaging checks</summary>
+      <ul className="label-result-rows">
+        {fields.map((field) => (
+          <li key={field.field_name} className="row row--between small label-check">
+            <span>{packagingLabels[field.field_name]}</span>
+            <span className="muted">{getComplianceStatusLabel(field.status)}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function ProfileChecks({ report }) {
+  if (!report?.profile_configured || !report.assessments?.length) return null;
+  const labels = { matches: "Matches your profile", potential_conflict: "Potential conflict", unknown: "Needs review" };
+  return (
+    <details className="label-more">
+      <summary>Checks for your profile</summary>
+      <ul className="label-result-rows">
+        {report.assessments.map(({ factor, status, explanation }) => (
+          <li key={factor} className="label-check small">
+            <strong>{labels[status] ?? "Needs review"}</strong>
+            <p className="muted">{explanation}</p>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 export default function NutritionWorkspace({
   apiBaseUrl = DEFAULT_API_BASE_URL,
   accessToken = "",
   onAuthExpired = () => {},
   explanationLevel = "beginner",
-  onExplanationLevelChange = () => {},
   onShowIngredients = () => {},
-  healthConditions = [],
-  allergens = [],
 }) {
   const [selectedImage, setSelectedImage] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [extraction, setExtraction] = useState(null);
-  const [review, setReview] = useState(null);
-  const [uploadError, setUploadError] = useState("");
-  const [isUploading, setIsUploading] = useState(false);
-  const [isConfirmed, setIsConfirmed] = useState(false);
-  const [analysisValues, setAnalysisValues] = useState(EMPTY_NUTRIENTS);
-  const [analysisAdditionalNutrients, setAnalysisAdditionalNutrients] =
-    useState(EMPTY_ADDITIONAL_NUTRIENTS);
-  const [analysisBasis, setAnalysisBasis] = useState("");
-  const [recommendationGoal, setRecommendationGoal] = useState("balanced");
-  const [analysisServingSize, setAnalysisServingSize] = useState("");
-  const [analysisProductName, setAnalysisProductName] = useState("");
-  const [analysisIngredientsText, setAnalysisIngredientsText] = useState("");
-  const [analysisMayContainText, setAnalysisMayContainText] = useState("");
-  const [analysisDeclaredAllergenText, setAnalysisDeclaredAllergenText] = useState("");
-  const [analysisResult, setAnalysisResult] = useState(null);
-  const [analysisError, setAnalysisError] = useState("");
-  const [confirmedLabel, setConfirmedLabel] = useState(null);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [analysisContext, setAnalysisContext] = useState(null);
-  const [usedLegacyAnalysis, setUsedLegacyAnalysis] = useState(false);
-
+  const [report, setReport] = useState(null);
+  const [error, setError] = useState("");
+  const [editorError, setEditorError] = useState("");
+  const [isBusy, setIsBusy] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
   const fileInputRef = useRef(null);
-  const imagePreviewUrlsRef = useRef(new Set());
   const resultSectionRef = useRef(null);
-  const analysisRequestIdRef = useRef(0);
-  const previousAccessTokenRef = useRef(accessToken);
+  const imagePreviewUrlsRef = useRef(new Set());
+  const activeRequest = useRef(null);
+  const reportRevision = useRef(0);
+  const currentReport = report && (!report.owner || report.owner === accessToken) ? report : null;
 
   useEffect(() => {
-    if (previousAccessTokenRef.current && !accessToken) {
-      analysisRequestIdRef.current += 1;
-      setAnalysisResult(null);
-      setAnalysisContext(null);
-      setConfirmedLabel(null);
-      setIsAnalyzing(false);
-      setAnalysisError("");
-    }
-    previousAccessTokenRef.current = accessToken;
-  }, [accessToken]);
-
-  useEffect(() => {
-    revokeInactiveImagePreviewUrls(imagePreviewUrlsRef.current, previewUrl, (url) =>
-      URL.revokeObjectURL(url)
-    );
+    revokeInactiveImagePreviewUrls(imagePreviewUrlsRef.current, previewUrl, (url) => URL.revokeObjectURL(url));
   }, [previewUrl]);
 
   useEffect(() => {
     const ownedUrls = imagePreviewUrlsRef.current;
     return () => {
+      activeRequest.current?.abort();
       revokeInactiveImagePreviewUrls(ownedUrls, null, (url) => URL.revokeObjectURL(url));
     };
   }, []);
 
   useEffect(() => {
-    if (!analysisResult) return;
-    resultSectionRef.current?.scrollIntoView({
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-      block: "start",
-    });
-  }, [analysisResult]);
-
-  function setImagePreview(file) {
-    setSelectedImage(file);
-    if (file) {
-      const imageUrl = URL.createObjectURL(file);
-      imagePreviewUrlsRef.current.add(imageUrl);
-      setPreviewUrl(imageUrl);
-    } else {
-      setPreviewUrl("");
-    }
-  }
-
-  function updateRecommendationGoal(value) {
-    setRecommendationGoal(value);
-    invalidateAnalysis();
-  }
-
-  function invalidateAnalysis() {
-    analysisRequestIdRef.current += 1;
-    setAnalysisResult(null);
-    setAnalysisError("");
-    setIsAnalyzing(false);
-    setAnalysisContext(null);
-    setUsedLegacyAnalysis(false);
-  }
+    if (!currentReport) return;
+    const results = resultSectionRef.current;
+    results?.parentElement.scrollIntoView({ block: "start", behavior: "instant" });
+    results?.focus({ preventScroll: true });
+  }, [currentReport]);
 
   function selectImage(file) {
-    setUploadError("");
+    if (isBusy) return;
+    setError("");
     setExtraction(null);
-    setReview(null);
-    setIsConfirmed(false);
-    invalidateAnalysis();
-    setConfirmedLabel(null);
-
-    if (!file) {
-      setImagePreview(null);
-      return;
-    }
+    setReport(null);
+    setSelectedImage(null);
+    setPreviewUrl("");
+    if (!file) return;
     if (!isAcceptedImage(file)) {
-      setImagePreview(null);
-      setUploadError("Choose a JPEG, PNG, or WebP image.");
+      setError("Choose a JPEG, PNG or WebP photo.");
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      setImagePreview(null);
-      setUploadError("Image must be 15 MB or smaller.");
+      setError("Choose a photo that is 15 MB or smaller.");
       return;
     }
-
-    setImagePreview(file);
+    const url = URL.createObjectURL(file);
+    imagePreviewUrlsRef.current.add(url);
+    setPreviewUrl(url);
+    setSelectedImage(file);
   }
 
-  async function extractLabel(event) {
-    event.preventDefault();
-    if (!selectedImage || isUploading) return;
-
-    setUploadError("");
-    setExtraction(null);
-    setReview(null);
-    setIsConfirmed(false);
-    setConfirmedLabel(null);
-    invalidateAnalysis();
-    setIsUploading(true);
-
-    try {
-      const formData = new FormData();
-      formData.append("file", selectedImage);
-      const response = await fetch(`${apiBaseUrl}/extract/label`, {
-        method: "POST",
-        body: formData,
-      });
-
-      let responseData;
-      try {
-        responseData = await response.json();
-      } catch {
-        throw new Error(
-          response.ok
-            ? "The backend returned an unreadable response."
-            : `Label extraction failed (HTTP ${response.status}).`
-        );
-      }
-
-      if (!response.ok) {
-        throw new Error(getApiErrorMessage(responseData, response.status));
-      }
-      if (!responseData || typeof responseData !== "object") {
-        throw new Error("The backend returned an invalid extraction response.");
-      }
-
-      setExtraction(responseData);
-      setReview(prepareReviewData(responseData));
-    } catch (error) {
-      setUploadError(
-        error instanceof TypeError
-          ? `Could not connect to the LabelLens API at ${apiBaseUrl}. Check that the backend is running and the API URL is correct.`
-          : error.message
-      );
-    } finally {
-      setIsUploading(false);
+  async function analyze(values, source, confirmed, signal) {
+    const payload = buildProductAnalysisPayload({
+      ...values,
+      explanationLevel,
+      labelText: source?.ocr_text ?? "",
+      extractionMetadata: metadata(source),
+      labelCorrections: confirmed ? buildLabelCorrections(values) : {},
+      correctionsConfirmed: confirmed && Boolean(source),
+    });
+    const options = { method: "POST", signal, headers: { "Content-Type": "application/json" } };
+    const response = await fetch(apiBaseUrl + "/analyze/product", {
+      ...options,
+      headers: {
+        ...options.headers,
+        ...(accessToken ? { Authorization: "Bearer " + accessToken } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+    if (accessToken && response.status === 401) onAuthExpired();
+    let data;
+    if (isRouteUnavailableStatus(response.status)) {
+      const legacy = await readResponse(await fetch(apiBaseUrl + "/analyze/label", {
+        ...options, body: JSON.stringify(toLegacyLabelPayload(payload)),
+      }), "Label analysis");
+      data = { ...legacy, nutrition_analysis: legacy };
+    } else {
+      data = await readResponse(response, "Label analysis");
     }
-  }
-
-  function updateReview(field, value) {
-    setIsConfirmed(false);
-    setConfirmedLabel(null);
-    invalidateAnalysis();
-    setReview((current) => ({ ...current, [field]: value }));
-  }
-
-  function updateNutrient(name, value) {
-    setIsConfirmed(false);
-    setConfirmedLabel(null);
-    invalidateAnalysis();
-    setReview((current) => ({
-      ...current,
-      nutrients: { ...current.nutrients, [name]: value },
-    }));
-  }
-
-  function updateOtherField(name, value) {
-    setIsConfirmed(false);
-    setConfirmedLabel(null);
-    invalidateAnalysis();
-    setReview((current) => ({
-      ...current,
-      otherFields: { ...current.otherFields, [name]: value },
-    }));
-  }
-
-  function updateSymbolReview(value) {
-    setIsConfirmed(false);
-    setConfirmedLabel(null);
-    invalidateAnalysis();
-    setReview((current) => ({ ...current, symbolReview: value }));
-  }
-
-  function confirmReview(event) {
-    event.preventDefault();
-    const nextValues = { ...review.nutrients };
-
-    for (const field of nutrientFields) {
-      if (nextValues[field.name].trim() === "") continue;
-      const value = Number(nextValues[field.name]);
-      if (!Number.isFinite(value) || value < 0) {
-        setUploadError(`${field.label} must be a non-negative number.`);
-        setIsConfirmed(false);
-        return;
-      }
-    }
-
-    setUploadError("");
-    setAnalysisValues(nextValues);
-    setAnalysisAdditionalNutrients(review.additionalNutrients);
-    setAnalysisBasis(review.basis);
-    setAnalysisServingSize(review.servingSize);
-    setAnalysisProductName(review.productName);
-    setAnalysisIngredientsText(review.ingredientsText);
-    setAnalysisMayContainText(review.mayContainText);
-    setAnalysisDeclaredAllergenText(review.declaredAllergenText);
-    const snapshot = {
-      nutrients: nextValues,
-      additionalNutrients: review.additionalNutrients,
-      basis: review.basis,
-      servingSize: review.servingSize,
-      productName: review.productName,
-      ingredientsText: review.ingredientsText,
-      mayContainText: review.mayContainText,
-      declaredAllergenText: review.declaredAllergenText,
-      otherFields: review.otherFields,
-      symbolReview: review.symbolReview,
-      labelCorrections: buildLabelCorrections({
-        ...review,
-        nutrients: nextValues,
-      }),
+    const result = normalizeProductAnalysisResponse(data);
+    return {
+      result, values, owner: accessToken, revision: ++reportRevision.current,
+      context: buildProductQuestionContext(payload, result),
     };
-    setConfirmedLabel(snapshot);
-    setIsConfirmed(true);
-    void submitAnalysis(null, snapshot);
   }
 
-  async function submitAnalysis(event, labelSnapshot = null) {
-    event?.preventDefault();
-    const requestId = ++analysisRequestIdRef.current;
-    setAnalysisError("");
-    setAnalysisResult(null);
-    setIsAnalyzing(false);
-
-    const valuesSnapshot = labelSnapshot ?? confirmedLabel;
-    if (extraction && !valuesSnapshot) {
-      setAnalysisError("Review and confirm the extracted label details before analyzing them.");
-      return;
-    }
-
-    let payload;
+  async function runRequest(task, setRequestError) {
+    if (activeRequest.current) return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setRequestError("");
+    setIsBusy(true);
     try {
-      payload = buildProductAnalysisPayload({
-        productName: valuesSnapshot?.productName ?? analysisProductName,
-        declaredAllergenText:
-          valuesSnapshot?.declaredAllergenText ?? analysisDeclaredAllergenText,
-        ingredientsText: valuesSnapshot?.ingredientsText ?? analysisIngredientsText,
-        mayContainText: valuesSnapshot?.mayContainText ?? analysisMayContainText,
-        nutrients: valuesSnapshot?.nutrients ?? analysisValues,
-        additionalNutrients:
-          valuesSnapshot?.additionalNutrients ?? analysisAdditionalNutrients,
-        basis: valuesSnapshot?.basis ?? analysisBasis,
-        recommendationGoal,
-        servingSize: valuesSnapshot?.servingSize ?? analysisServingSize,
-        explanationLevel,
-        labelText: extraction?.ocr_text ?? "",
-        labelCorrections: valuesSnapshot?.labelCorrections ?? {},
-        correctionsConfirmed: Boolean(extraction && valuesSnapshot),
-        extractionMetadata: extraction
-          ? {
-              fields: (extraction.fields ?? []).slice(0, 100).map((field) => ({
-                field_name: field.field_name,
-                field_type: field.field_type,
-                confidence_state: field.confidence_state,
-                ocr_confidence: field.ocr_confidence,
-                processing_method: field.processing_method,
-                review_status: field.review_status,
-                source_region: field.source_region
-                  ? {
-                      region_type: field.source_region.region_type,
-                      source_coordinates: field.source_region.source_coordinates,
-                    }
-                  : null,
-              })),
-              regions: (extraction.regions ?? []).slice(0, 20).map((region) => ({
-                region_type: region.region_type,
-                source_coordinates: region.source_coordinates,
-                processing_method: region.processing_method,
-                confidence_state: region.confidence_state,
-              })),
-              processing: extraction.processing ?? null,
-              ocr_quality: extraction.ocr_quality ?? null,
-              symbol_detection: extraction.symbol_detection ?? null,
-            }
-          : null,
-        symbolReview: valuesSnapshot?.symbolReview ?? null,
-      });
-    } catch (error) {
-      setAnalysisError(error.message);
-      return;
-    }
-
-    setIsAnalyzing(true);
-    try {
-      const response = await fetch(`${apiBaseUrl}/analyze/product`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        },
-        body: JSON.stringify(payload),
-      });
-      if (response.status === 401 && accessToken) {
-        onAuthExpired();
-      }
-      let responseData = null;
-      try {
-        responseData = await response.json();
-      } catch {
-        if (response.ok || !isRouteUnavailableStatus(response.status)) {
-          throw new Error(
-            response.ok
-              ? "The backend returned an unreadable response."
-              : `The product analysis request failed (HTTP ${response.status}).`
-          );
-        }
-      }
-      if (response.ok) {
-        if (!responseData || typeof responseData !== "object") {
-          throw new Error("The backend returned an invalid product analysis response.");
-        }
-        if (analysisRequestIdRef.current === requestId) {
-          const normalizedResult = normalizeProductAnalysisResponse(responseData);
-          setAnalysisResult(normalizedResult);
-          setAnalysisContext(buildProductQuestionContext(payload, normalizedResult));
-        }
-      } else if (isRouteUnavailableStatus(response.status)) {
-        const legacyResponse = await fetch(`${apiBaseUrl}/analyze/label`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(toLegacyLabelPayload(payload)),
-        });
-        let legacyData;
-        try {
-          legacyData = await legacyResponse.json();
-        } catch {
-          throw new Error(
-            legacyResponse.ok
-              ? "The backend returned an unreadable legacy analysis response."
-              : `Label analysis failed (HTTP ${legacyResponse.status}).`
-          );
-        }
-        if (!legacyResponse.ok) {
-          throw new Error(
-            getApiErrorMessage(legacyData, legacyResponse.status, "Label analysis")
-          );
-        }
-        if (analysisRequestIdRef.current === requestId) {
-          const legacyResult = normalizeProductAnalysisResponse({
-            ...legacyData,
-            nutrition_analysis: legacyData,
-            product_overview: null,
-            additive_analysis: legacyData.additive_analysis ?? null,
-            allergen_analysis: null,
-            personalized_suitability: null,
-            alternatives: null,
-            limitations: null,
-          });
-          setAnalysisResult(legacyResult);
-          setAnalysisContext(buildProductQuestionContext(payload, legacyResult));
-          setUsedLegacyAnalysis(true);
-        }
-      } else {
-        throw new Error(
-          getApiErrorMessage(responseData, response.status, "Product analysis")
-        );
-      }
-    } catch (error) {
-      if (analysisRequestIdRef.current === requestId) {
-        setAnalysisError(
-          error instanceof TypeError
-            ? `Could not connect to the LabelLens API at ${apiBaseUrl}. Check that the backend is running and the API URL is correct.`
-            : error.message
-        );
+      await task(controller.signal);
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setRequestError(cause instanceof TypeError ? "Could not connect to LabelLens. Try again." : cause.message);
       }
     } finally {
-      if (analysisRequestIdRef.current === requestId) {
-        setIsAnalyzing(false);
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        if (!controller.signal.aborted) setIsBusy(false);
       }
     }
   }
 
-  function updateAnalysisValue(event) {
-    const { name, value } = event.target;
-    setAnalysisValues((current) => ({ ...current, [name]: value }));
-    invalidateAnalysis();
+  function extractLabel(event) {
+    event.preventDefault();
+    if (!selectedImage) return;
+    void runRequest(async (signal) => {
+      const body = new FormData();
+      body.append("file", selectedImage);
+      const data = await readResponse(await fetch(apiBaseUrl + "/extract/label", {
+        method: "POST", signal, body,
+      }), "Label extraction");
+      setExtraction(data);
+      setReport(await analyze(prepareReviewData(data), data, false, signal));
+    }, setError);
   }
 
-  function updateAnalysisAdditionalNutrient(name, value) {
-    setAnalysisAdditionalNutrients((current) => ({
-      ...current,
-      [name]: { ...current[name], value },
-    }));
-    invalidateAnalysis();
+  function saveCorrections(values) {
+    return runRequest(async (signal) => {
+      setReport(await analyze(values, extraction, true, signal));
+      setError("");
+      setIsEditing(false);
+    }, setEditorError);
   }
 
-  function updateAnalysisBasis(value) {
-    setAnalysisBasis(value);
-    invalidateAnalysis();
-  }
-
-  function updateAnalysisServingSize(value) {
-    setAnalysisServingSize(value);
-    invalidateAnalysis();
-  }
-
-  function updateAnalysisProductName(value) {
-    setAnalysisProductName(value);
-    invalidateAnalysis();
-  }
-
-  function updateAnalysisIngredientsText(value) {
-    setAnalysisIngredientsText(value);
-    invalidateAnalysis();
-  }
-
-  function updateAnalysisMayContainText(value) {
-    setAnalysisMayContainText(value);
-    invalidateAnalysis();
-  }
-
-  function updateAnalysisDeclaredAllergenText(value) {
-    setAnalysisDeclaredAllergenText(value);
-    invalidateAnalysis();
+  function openEditor() {
+    setEditorError("");
+    setIsEditing(true);
   }
 
   return (
-    <div className="stack stack--lg">
-      <section className="hero">
-        <span className="eyebrow">Food Label Intelligence</span>
-        <h1 className="hero__title">
-          Know what&apos;s inside.{" "}
-          <span className="hero__accent">Every ingredient &amp; claim.</span>
-        </h1>
-        <p className="hero__lede">
-          Upload a packaged-food label to extract and review nutrition facts, additives,
-          allergens, and FSSAI declarations — with original OCR evidence preserved.
-        </p>
-
-        <div className="row">
-          <Button type="button" variant="outline" size="sm" onClick={onShowIngredients}>
-            <Icon name="ingredients" size={16} />
-            <span>Explore ingredients &amp; sample labels</span>
-          </Button>
-          {accessToken && (healthConditions.length > 0 || allergens.length > 0) && (
-            <span className="chip chip--dot chip--brand" role="status">
-              Personalized profile active
-            </span>
-          )}
-        </div>
-      </section>
-
-      <LabelUploadForm
-        fileInputRef={fileInputRef}
-        selectedImage={selectedImage}
-        previewUrl={previewUrl}
-        uploadError={uploadError}
-        isUploading={isUploading}
-        onSelectImage={selectImage}
-        onSubmit={extractLabel}
-      />
-
-      {extraction && review && (
-        <LabelReviewForm
-          review={review}
-          previewUrl={previewUrl}
-          isConfirmed={isConfirmed}
-          isAnalyzing={isAnalyzing}
-          analysisError={analysisError}
-          onUpdateReview={updateReview}
-          onUpdateOtherField={updateOtherField}
-          onUpdateSymbolReview={updateSymbolReview}
-          onUpdateNutrient={updateNutrient}
-          onUpdateAdditionalNutrient={(name, value) => {
-            setIsConfirmed(false);
-            setConfirmedLabel(null);
-            invalidateAnalysis();
-            setReview((current) => ({
-              ...current,
-              additionalNutrients: {
-                ...current.additionalNutrients,
-                [name]: { ...current.additionalNutrients[name], value },
-              },
-            }));
-          }}
-          onConfirm={confirmReview}
-        />
-      )}
-
-      <NutritionInputForm
-        isConfirmed={isConfirmed}
-        extraction={extraction}
-        confirmedLabel={confirmedLabel}
-        analysisBasis={analysisBasis}
-        recommendationGoal={recommendationGoal}
-        analysisServingSize={analysisServingSize}
-        analysisValues={analysisValues}
-        analysisAdditionalNutrients={analysisAdditionalNutrients}
-        analysisProductName={analysisProductName}
-        analysisIngredientsText={analysisIngredientsText}
-        analysisMayContainText={analysisMayContainText}
-        analysisDeclaredAllergenText={analysisDeclaredAllergenText}
-        analysisError={analysisError}
-        isAnalyzing={isAnalyzing}
-        onSubmit={submitAnalysis}
-        onBasisChange={updateAnalysisBasis}
-        onRecommendationGoalChange={updateRecommendationGoal}
-        onServingSizeChange={updateAnalysisServingSize}
-        onProductNameChange={updateAnalysisProductName}
-        onIngredientsTextChange={updateAnalysisIngredientsText}
-        onMayContainTextChange={updateAnalysisMayContainText}
-        onDeclaredAllergenTextChange={updateAnalysisDeclaredAllergenText}
-        onValueChange={updateAnalysisValue}
-        onAdditionalNutrientChange={updateAnalysisAdditionalNutrient}
-      />
-
-      {analysisResult && (
-        <div className="stack stack--lg">
-          <div className="card row row--between" role="group" aria-label="Explanation detail">
+    <div className="label-consumer stack stack--lg">
+      {currentReport ? (
+        <>
+          <header className="label-result-header">
+            {previewUrl && <img src={previewUrl} alt="Scanned package label" />}
             <div className="stack stack--xs">
-              <span className="strong small">Explanation level</span>
-              <span className="xsmall faint">
-                Changes explanation detail only; does not rescan or reanalyze the label.
-              </span>
+              <h1>{currentReport.result.product_overview?.name || "Label results"}</h1>
             </div>
-            <div className="segmented">
-              <button
-                type="button"
-                className="segmented__btn"
-                aria-pressed={explanationLevel === "beginner"}
-                onClick={() => onExplanationLevelChange("beginner")}
-              >
-                Beginner
-              </button>
-              <button
-                type="button"
-                className="segmented__btn"
-                aria-pressed={explanationLevel === "expert"}
-                onClick={() => onExplanationLevelChange("expert")}
-              >
-                Expert
-              </button>
+            <div className="label-result-actions">
+              <Button variant="outline" size="sm" onClick={openEditor}>
+                <Icon name="settings" size={16} />
+                Edit Detected Values
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => selectImage(null)}>Scan another label</Button>
             </div>
+          </header>
+          <NutritionReport analysisResult={currentReport.result} servingSize={currentReport.values.servingSize}
+            resultSectionRef={resultSectionRef} />
+          <div className="stack stack--xs">
+            <ProfileChecks report={currentReport.result.food_intelligence?.personal_suitability} />
+            <PackagingChecks report={currentReport.result.compliance_report} />
+            <details className="label-more" key={currentReport.revision}>
+              <summary>Ask about this label</summary>
+              <ProductQuestionAnswer apiBaseUrl={apiBaseUrl} productContext={currentReport.context}
+                explanationLevel={explanationLevel} accessToken={accessToken} onAuthExpired={onAuthExpired} />
+            </details>
           </div>
-
-          {usedLegacyAnalysis && (
-            <div className="panel panel--warn" role="status">
-              <p className="small">
-                This backend does not yet provide the product analysis route. Showing available
-                label nutrition results; product, additive, allergen, suitability, alternative, and
-                limitation data not returned by the backend are marked unavailable.
-              </p>
+        </>
+      ) : (
+        <>
+          <header className="label-upload-header stack stack--xs">
+            <h1>Scan a food label</h1>
+            <p className="muted">See the nutrition, allergens and ingredients on a package.</p>
+            <div>
+              <Button variant="ghost" size="sm" onClick={onShowIngredients}>
+                <Icon name="ingredients" size={16} />
+                Explore ingredients
+              </Button>
             </div>
-          )}
-
-          <NutritionReport
-            analysisResult={analysisResult}
-            resultSectionRef={resultSectionRef}
-            expertMode={explanationLevel === "expert"}
-          />
-          <ProductAnalysisSections
-            analysisResult={analysisResult}
-            expertMode={explanationLevel === "expert"}
-          />
-          {analysisContext && (
-            <ProductQuestionAnswer
-              apiBaseUrl={apiBaseUrl}
-              productContext={analysisContext}
-              explanationLevel={explanationLevel}
-              accessToken={accessToken}
-              onAuthExpired={onAuthExpired}
-            />
-          )}
-        </div>
+          </header>
+          <LabelUploadForm fileInputRef={fileInputRef} selectedImage={selectedImage} previewUrl={previewUrl}
+            uploadError={error} isUploading={isBusy && !isEditing} onSelectImage={selectImage}
+            onSubmit={extractLabel} onManualEntry={openEditor} />
+        </>
+      )}
+      {isEditing && (
+        <LabelReviewForm values={currentReport?.values ?? prepareReviewData(extraction ?? {})}
+          isSaving={isBusy} error={editorError} onSave={saveCorrections} onClose={() => setIsEditing(false)} />
       )}
     </div>
   );

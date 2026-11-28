@@ -2,6 +2,14 @@
 
 Verified on Windows 11 on November 28, 2026. The application starts at `http://127.0.0.1:8000` and opens in Food Scan.
 
+## Label Scanning results redesign
+
+The documented `powershell -NoProfile -ExecutionPolicy Bypass -File .\start_windows.ps1` command started the public gateway on port 8000 with isolated verification data. The production frontend build and lint passed. The frontend tests passed **42 of 42**, the LabelLens backend tests passed **388 of 388**, and the live gateway tests passed **6 of 6**. The backend suite emitted one existing Starlette test client deprecation warning.
+
+Chrome scanned the synthetic biscuit label and verified the six result sections in order, the absence of the default OCR review and inputs, the backend score of 51, the nutrition basis and the allergen findings. The correction dialog restored the original result on Escape and reran the analysis on save. The edited fixture showed a score of 63, 120 mg sodium, a 30 g serving, a dash for cleared protein, and the peanut finding with its supporting evidence. Manual entry without a nutrition basis showed an unavailable score and assessment. The grounded product question returned the label's allergen declarations. The live API test verified that a comparable saved product was returned and that a product with a different basis was excluded. The guest walkthrough verified the empty alternatives state.
+
+Chrome also verified that Food Scan's tested styles match the extracted upstream frontend, that Idli and mixed-plate inference work, and that both reports survive switching tabs. The 390 px mobile layout and shared light/dark theme passed with zero browser console errors. The desktop and mobile captures and browser results are in `release/screenshots/label-redesign/`.
+
 ## Windows startup follow-up
 
 Before the fix, the active LabelLens gateway returned HTTP 200 for `/` on port 8000. Both reported 404s were reproduced on the private Food Scan listener. Its Uvicorn startup message exposed a second browser URL even though the child runs in API-only mode. The gateway also lacked a route for the legacy `/favicon.ico` request. Previous Chrome runs navigated directly to the configured gateway URL and did not exercise the private URL printed in the terminal. The original browser request could not be replayed from its access-log lines alone.

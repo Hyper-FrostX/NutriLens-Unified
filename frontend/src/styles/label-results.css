@@ -1,0 +1,353 @@
+@scope (.label-app) {
+  .label-consumer {
+    max-width: 940px;
+    margin-inline: auto;
+    scroll-margin-top: calc(var(--topbar-h) + 1rem);
+  }
+
+  .label-upload-header h1,
+  .label-result-header h1 {
+    font-size: var(--step-4);
+    letter-spacing: -.04em;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+
+  .label-upload-header {
+    padding-block: var(--space-sm);
+  }
+
+  .label-upload {
+    max-width: 720px;
+  }
+
+  .label-upload-disclosure {
+    max-width: 30rem;
+  }
+
+  .label-upload-disclosure > summary,
+  .label-finding summary {
+    cursor: pointer;
+  }
+
+  .label-upload-preview img {
+    background: var(--surface-2);
+    object-fit: contain;
+  }
+
+  .label-result-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+
+  .label-result-header > div:first-of-type {
+    grid-column: 2;
+  }
+
+  .label-result-header > img {
+    width: 64px;
+    height: 64px;
+    object-fit: cover;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .label-result-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2xs);
+  }
+
+  .label-report {
+    outline: none;
+  }
+
+  .label-score {
+    display: flex;
+    align-items: center;
+    gap: clamp(1.1rem, 3.6vw, 2.75rem);
+    min-height: 184px;
+    border-color: var(--brand-line);
+    background: linear-gradient(110deg, var(--brand-soft), var(--surface-1) 72%);
+  }
+
+  .label-score h2 {
+    font-size: var(--step-3);
+    letter-spacing: -.04em;
+  }
+
+  .label-score .health-score-ring,
+  .label-score .health-score-ring svg {
+    width: clamp(96px, 17vw, 144px);
+    height: clamp(96px, 17vw, 144px);
+  }
+
+  .label-score .health-score-ring__val {
+    font-size: var(--step-4);
+  }
+
+  .label-result-card {
+    gap: var(--space-sm);
+  }
+
+  .label-result-card__heading {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+  }
+
+  .label-result-card__heading h2 {
+    font-size: var(--step-1);
+    line-height: 1.3;
+  }
+
+  .label-result-icon {
+    display: grid;
+    place-items: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    flex: none;
+    border: 1px solid var(--brand-line);
+    border-radius: var(--radius-sm);
+    background: var(--brand-soft);
+    color: var(--brand);
+  }
+
+  .label-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2xs);
+    margin: 0;
+  }
+
+  .label-metric {
+    --metric-color: var(--brand);
+    border: 1px solid var(--line);
+    border-top: 2px solid var(--metric-color);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    padding: var(--space-sm);
+  }
+
+  .label-metric--protein { --metric-color: var(--protein); }
+  .label-metric--carbs { --metric-color: var(--carbs); }
+  .label-metric--fat { --metric-color: var(--fat); }
+
+  .label-metric dt {
+    font-size: var(--step--1);
+    color: var(--text-muted);
+  }
+
+  .label-metric dd {
+    margin: .22rem 0 0;
+    font-size: var(--step-3);
+    font-weight: 720;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .label-metric__unit {
+    display: inline-block;
+    margin-inline-start: .25rem;
+    font-size: var(--step--1);
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  .label-result-rows,
+  .label-alternatives,
+  .label-allergens ul {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .label-result-rows {
+    display: grid;
+    gap: var(--space-2xs);
+  }
+
+  .label-nutrient-row,
+  .label-finding {
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    border-radius: var(--radius-md);
+    padding: .65rem .85rem;
+  }
+
+  .label-nutrient-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(4rem, auto) auto;
+    align-items: center;
+    gap: .65rem;
+  }
+
+  .label-status {
+    padding: .22rem .58rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--line);
+    color: var(--text-muted);
+    font-size: var(--step--1);
+    font-weight: 620;
+    line-height: 1.25;
+    text-align: center;
+  }
+
+  .label-status--danger { color: var(--danger); background: var(--danger-soft); }
+  .label-status--warn { color: var(--warn); background: var(--warn-soft); }
+  .label-status--ok { color: var(--ok); background: var(--brand-soft); }
+
+  .label-allergens,
+  .label-alternatives {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.8rem), 1fr));
+    gap: var(--space-sm);
+  }
+
+  .label-allergens li {
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .label-advantage { color: var(--brand); }
+
+  .label-alternative-image {
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+  }
+
+  .label-more {
+    border-top: 1px solid var(--line);
+  }
+
+  .label-more > summary {
+    padding: .75rem .15rem;
+    color: var(--text-muted);
+    font-size: var(--step--1);
+    cursor: pointer;
+  }
+
+  .label-check {
+    border-bottom: 1px solid var(--line);
+    padding: .35rem .15rem;
+  }
+
+  .label-answer-evidence {
+    padding-inline-start: 1.1rem;
+    list-style: disc;
+  }
+
+  .label-edit-dialog {
+    width: min(calc(100% - 2rem), 640px);
+    max-height: calc(100dvh - 2rem);
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+    color: var(--text);
+    box-shadow: var(--shadow-lg);
+    margin: auto;
+  }
+
+  .label-edit-dialog::backdrop {
+    background: rgb(0 0 0 / 0.62);
+  }
+
+  .label-edit-form {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-height: calc(100dvh - 2rem);
+  }
+
+  .label-edit-header,
+  .label-edit-footer {
+    padding: .85rem clamp(1rem, 3vw, 1.4rem);
+  }
+
+  .label-edit-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .5rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .label-edit-header h2 { font-size: var(--step-2); }
+
+  .label-edit-body {
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 1rem clamp(1rem, 3vw, 1.4rem);
+  }
+
+  .label-edit-fields {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+  }
+
+  .label-edit-fields legend {
+    margin-bottom: .6rem;
+  }
+
+  .label-edit-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2xs) var(--space-sm);
+  }
+
+  .label-quantity-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .35rem;
+  }
+
+  .label-quantity-field .select {
+    width: auto;
+    min-width: 4.8rem;
+  }
+
+  .label-edit-footer {
+    border-top: 1px solid var(--line);
+  }
+
+  .label-edit-footer .row { justify-content: flex-end; }
+  .label-edit-error { color: var(--danger); }
+
+  @media (max-width: 680px) {
+    .label-consumer { scroll-margin-top: calc(var(--topbar-h) + 3.5rem); }
+    .label-result-header {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .label-result-actions { grid-column: 1 / -1; }
+    .label-score { min-height: 0; }
+    .label-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .label-metric { padding: .65rem; }
+
+    .label-nutrient-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: .4rem;
+      row-gap: .25rem;
+    }
+
+    .label-nutrient-row .label-status {
+      justify-self: start;
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (max-width: 460px) {
+    .label-edit-grid { grid-template-columns: 1fr; }
+    .label-edit-footer .row { justify-content: stretch; }
+    .label-edit-footer .btn { flex: 1; }
+  }
+}

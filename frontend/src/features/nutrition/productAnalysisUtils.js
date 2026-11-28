@@ -44,6 +44,7 @@ export function buildProductAnalysisPayload({
   ingredientsText,
   mayContainText,
   nutrients,
+  nutrientUnits = {},
   additionalNutrients = {},
   basis,
   servingSize,
@@ -71,7 +72,10 @@ export function buildProductAnalysisPayload({
     may_contain: splitDeclarationText(mayContainText),
     basis: basis || null,
     units: Object.fromEntries(
-      nutrientFields.map((field) => [field.name, field.unit])
+      nutrientFields.map((field) => [
+        field.name,
+        Object.hasOwn(nutrientUnits, field.name) ? nutrientUnits[field.name] : field.unit,
+      ])
     ),
     serving_size_text: servingSize.trim() || null,
     explanation_level: explanationLevel === "expert" ? "detailed" : "standard",
@@ -83,7 +87,7 @@ export function buildProductAnalysisPayload({
     const rawValue = nutrients?.[field.name]?.trim?.() ?? "";
     if (rawValue === "") {
       payload[field.name] = null;
-      payload[nutrientUnitFields[field.name]] = field.unit;
+      payload[nutrientUnitFields[field.name]] = payload.units[field.name];
       continue;
     }
 
@@ -92,7 +96,7 @@ export function buildProductAnalysisPayload({
       throw new Error(`${field.label} must be a non-negative number.`);
     }
     payload[field.name] = value;
-    payload[nutrientUnitFields[field.name]] = field.unit;
+    payload[nutrientUnitFields[field.name]] = payload.units[field.name];
   }
 
   payload.additional_nutrients = {};

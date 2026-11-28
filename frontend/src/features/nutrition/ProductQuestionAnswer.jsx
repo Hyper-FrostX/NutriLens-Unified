@@ -3,8 +3,61 @@ import { useState } from "react";
 import Button from "../../components/ui/Button";
 import Icon from "../../components/ui/Icon";
 import Spinner from "../../components/ui/Spinner";
-import { getAssistantModeLabel } from "./productAnalysisUtils";
+import { excessMetrics, getAllergenFindings, getHealthierAlternatives, getHealthScore, getLabelAmount, getNutritionBasis } from "./labelResults.js";
 import { requestProductAnswer } from "./productQuestionApi";
+
+function AnswerEvidence({ intent, evidence }) {
+  if (!evidence) return null;
+  let rows = [];
+  switch (intent) {
+    case "allergens":
+      rows = getAllergenFindings({
+        declared: { label_text: evidence.declared_allergens, matches: evidence.declared_matches },
+        may_contain: { label_text: evidence.may_contain, matches: evidence.may_contain_matches },
+      }).groups.filter(({ values }) => values.length).map(({ title, values }) => title + " · " + values.join(", "));
+      break;
+    case "nutrition": {
+      const { score } = getHealthScore(evidence.health_score);
+      if (score !== null) rows.push("Health Score · " + score + " / 100");
+      for (const nutrient of evidence.excess_nutrients ?? []) {
+        const metric = excessMetrics.find(({ name }) => name === nutrient.nutrient);
+        const amount = getLabelAmount(nutrient);
+        if (metric && amount) {
+          rows.push(metric.label + " · " + [amount.value, amount.unit].filter(Boolean).join(" ")
+            + " · " + getNutritionBasis(nutrient.basis ?? evidence.basis).label);
+        }
+      }
+      break;
+    }
+    case "additive_code":
+      if (evidence.name) rows = [[evidence.name, evidence.function].filter(Boolean).join(" · ")];
+      break;
+    case "ingredient_explanation":
+    case "ingredient_analysis":
+      rows = (Array.isArray(evidence) ? evidence : evidence.ingredients ?? []).flatMap((item) => {
+        const name = item.matched_name ?? item.original_label_text;
+        return name ? [[name, item.explanation].filter(Boolean).join(" · ")] : [];
+      });
+      break;
+    case "additives":
+      rows = (evidence.matched_additives ?? []).flatMap(({ name, purpose }) =>
+        name ? [[name, purpose].filter(Boolean).join(" · ")] : []);
+      break;
+    case "alternatives":
+      rows = getHealthierAlternatives({ items: Array.isArray(evidence) ? evidence : [] }).map(
+        ({ name, advantages: [best] }) => name + " · " + best.direction.toLowerCase() + " " + best.label.toLowerCase());
+      break;
+    case "limitations":
+      rows = evidence.limitations ?? [];
+      break;
+  }
+  const visible = [...new Set(rows)].slice(0, 6);
+  return visible.length ? (
+    <ul className="label-answer-evidence small">
+      {visible.map((row) => <li key={row}>{row}</li>)}
+    </ul>
+  ) : null;
+}
 
 export default function ProductQuestionAnswer({
   apiBaseUrl,
@@ -54,12 +107,7 @@ export default function ProductQuestionAnswer({
       </div>
 
       <p className="small muted">
-        Uses the configured server-side AI assistant when available, otherwise a deterministic
-        product-data fallback. AI explanations are not verified facts and are limited to this report.
-      </p>
-      <p className="xsmall faint">
-        When enabled by the server, your question and this report context (including any profile
-        assessment) are sent to the configured AI provider. Avoid including personal information.
+        When AI is enabled, the provider receives your question and report, including any profile assessment.
       </p>
 
       <form className="stack stack--sm" onSubmit={submitQuestion} aria-busy={isAsking}>
@@ -100,57 +148,12 @@ export default function ProductQuestionAnswer({
 
       {answer && (
         <div className="panel stack stack--xs" aria-live="polite">
-          <span className="chip chip--brand" role="status" style={{ width: "fit-content" }}>
-            {getAssistantModeLabel(answer)}
-          </span>
-          {typeof answer.answer === "string" ? (
-            <p className="small">{answer.answer}</p>
-          ) : answer.answer != null ? (
-            <pre className="evidence-pre">{JSON.stringify(answer.answer, null, 2)}</pre>
-          ) : (
-            <p className="small muted">The backend did not return an answer.</p>
-          )}
-          {answer.evidence != null && (
-            <details className="disclosure">
-              <summary>
-                {answer.response_mode === "AI_GENERATED"
-                  ? "Evidence paths supplied to the AI"
-                  : "Evidence used"}
-              </summary>
-              <pre className="evidence-pre">{JSON.stringify(answer.evidence, null, 2)}</pre>
-            </details>
-          )}
-          {answer.missing_information?.length > 0 && (
-            <div className="stack stack--xs">
-              <strong className="small">Information not available</strong>
-              <ul className="xsmall muted">
-                {answer.missing_information.map((item, index) => (
-                  <li key={`${item}-${index}`}>• {item}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {answer.limitations != null ? (
-            <div className="stack stack--xs">
-              <strong className="small">Limitations</strong>
-              {Array.isArray(answer.limitations) ? (
-                <ul className="xsmall muted">
-                  {answer.limitations.map((limitation, index) => (
-                    <li key={index}>
-                      • {typeof limitation === "string" ? limitation : JSON.stringify(limitation)}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="xsmall muted">
-                  {typeof answer.limitations === "string"
-                    ? answer.limitations
-                    : JSON.stringify(answer.limitations)}
-                </p>
-              )}
-            </div>
-          ) : (
-            <p className="xsmall faint">No separate limitations field was returned by the backend.</p>
+          <p className="small">
+            {typeof answer.answer === "string" ? answer.answer : "No answer is available for this question."}
+          </p>
+          <AnswerEvidence intent={answer.intent} evidence={answer.evidence} />
+          {answer.response_mode === "AI_GENERATED" && (
+            <p className="xsmall muted">AI-generated explanation. Check it against the label.</p>
           )}
         </div>
       )}

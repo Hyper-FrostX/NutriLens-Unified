@@ -20,6 +20,7 @@ const chrome = spawn(executable, [
 let socket;
 const errors = [];
 const checks = {};
+const labelResponses = [];
 
 async function until(description, operation, timeout = 35000) {
   const deadline = Date.now() + timeout;
@@ -61,6 +62,11 @@ try {
     if (message.method === "Log.entryAdded" && message.params.entry.level === "error") {
       errors.push(message.params.entry.text);
     }
+    if (message.method === "Network.responseReceived" &&
+        message.params.response.url === base + "/api/label/analyze/product" &&
+        message.params.response.status === 200) {
+      labelResponses.push(message.params.requestId);
+    }
   });
   const cdp = (method, params = {}) => new Promise((done, fail) => {
     pending.set(++id, { done, fail });
@@ -84,10 +90,26 @@ try {
     const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector });
     await cdp("DOM.setFileInputFiles", { nodeId, files: [file] });
   };
-  const screenshot = async (name) => {
+  const screenshot = async (name, fullPage = false) => {
     await delay(320);
-    const shot = await cdp("Page.captureScreenshot", { format: "png" });
+    const options = { format: "png" };
+    if (fullPage) {
+      const { cssContentSize } = await cdp("Page.getLayoutMetrics");
+      options.captureBeyondViewport = true;
+      options.clip = { ...cssContentSize, scale: 1 };
+    }
+    const shot = await cdp("Page.captureScreenshot", options);
     await writeFile(resolve(output, name + ".png"), Buffer.from(shot.data, "base64"));
+  };
+  const setValue = (selector, value) => evaluate(`(() => {
+    const field = document.querySelector(${JSON.stringify(selector)});
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value").set.call(field, ${JSON.stringify(value)});
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  const latestLabelResult = async () => {
+    const response = await cdp("Network.getResponseBody", { requestId: labelResponses.at(-1) });
+    return JSON.parse(response.base64Encoded ? Buffer.from(response.body, "base64").toString() : response.body);
   };
   const originalStyles = '[".hero", ".dropzone", ".btn--primary"].map(selector => {'
     + 'const node = document.querySelector(selector); const css = getComputedStyle(node); '
@@ -96,6 +118,7 @@ try {
   await cdp("Runtime.enable");
   await cdp("Page.enable");
   await cdp("Log.enable");
+  await cdp("Network.enable");
   await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
 
   let comparison;
@@ -143,16 +166,60 @@ try {
 
   await action("Label Scanning");
   await upload('.label-app input[type="file"]', resolve("tests/fixtures/packaged-label.png"));
-  await screenshot("label-scanning-upload");
   await action("Analyze Food Label");
-  await waitFor("OCR review", 'document.querySelector(".label-app").innerText.includes("Confirm reviewed values")');
-  assert.equal(await evaluate('Array.from(document.querySelectorAll(".label-app input")).some(node => node.value === "820")'), true);
-  await action("Confirm reviewed values");
-  await waitFor("label report", 'Boolean(document.querySelector(".label-app .health-score-ring"))');
-  checks.labelOcrAndRuleReport = true;
-  await delay(550);
-  await evaluate('window.scrollBy({top: document.querySelector(".label-app .health-score-ring").closest(".card").getBoundingClientRect().top - 86, behavior: "instant"})');
-  await screenshot("label-scanning-results");
+  await waitFor("results directly after OCR", 'Boolean(document.querySelector(".label-report .health-score-ring"))');
+  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll(".label-report > section h2"), node => node.innerText)'), [
+    "Health Score", "Nutrition Overview", "Excess Nutrient Detection",
+    "Allergens", "Flagged Ingredients", "Healthier Alternatives",
+  ]);
+  const resultText = await evaluate('document.querySelector(".label-consumer").innerText');
+  assert.doesNotMatch(resultText, /structured OCR|fields requiring review|other detected label fields|alternative nutrient preference|experimental|fssai_license_number|energy_kcal/i);
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll(".label-consumer input, .label-consumer select, .label-consumer textarea"))
+    .every(field => !field.getClientRects().length || field.closest("details:not([open])"))`), true);
+  const initial = await latestLabelResult();
+  assert.equal(await evaluate('Number(document.querySelector(".health-score-ring__val").innerText)'), initial.nutrition.health_score.score);
+  assert.match(resultText, /Per 100 g/);
+  assert.match(resultText, /820 mg/);
+  assert.match(resultText, /Wheat|wheat/);
+  assert.match(resultText, /No comparable alternatives/);
+  assert.equal(initial.alternatives.items.length, 0);
+  checks.labelOcrAndRuleReport = { score: initial.nutrition.health_score.score, orderedSections: true, technicalFieldsHidden: true };
+  await screenshot("label-scanning-results", true);
+
+  await action("Edit Detected Values");
+  await waitFor("native correction dialog", 'Boolean(document.querySelector("dialog[open]"))');
+  await setValue("#label-edit-sodium_mg", "120");
+  await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await waitFor("cancelled correction", '!document.querySelector("dialog[open]")');
+  assert.match(await evaluate('document.querySelector(".label-report").innerText'), /820 mg/);
+
+  await action("Edit Detected Values");
+  await waitFor("correction form", 'Boolean(document.querySelector("dialog[open] #label-edit-sodium_mg"))');
+  await setValue("#label-edit-sodium_mg", "120");
+  await setValue("#label-edit-protein_g", "");
+  await setValue("dialog select", "per_serving");
+  await setValue('dialog input[placeholder="For example, 30 g"]', "30 g");
+  await setValue("dialog textarea", "Wheat flour, milk powder, peanut, potassium bromate");
+  await evaluate(`(() => {
+    const fields = document.querySelectorAll("dialog textarea");
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+    setter.call(fields[2], "Peanuts");
+    fields[2].dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+  await action("Save and update results");
+  await waitFor("corrected results", '!document.querySelector("dialog[open]") && document.querySelector(".label-report").innerText.includes("120 mg")');
+  const corrected = await latestLabelResult();
+  const correctedText = await evaluate('document.querySelector(".label-report").innerText');
+  assert.equal(await evaluate('Number(document.querySelector(".health-score-ring__val").innerText)'), corrected.nutrition.health_score.score);
+  assert.match(correctedText, /Per serving · 30 g/);
+  const flagged = await evaluate('document.querySelector("#flagged-ingredients-title").closest("section").innerText');
+  assert.match(flagged, /Peanut/i);
+  assert.doesNotMatch(flagged, /Potassium bromate/i);
+  assert.equal(await evaluate('!!document.querySelector(".label-finding details a[href^=https]")'), true);
+  assert.match(correctedText, /May contain\s+Peanuts/);
+  assert.match(await evaluate('document.querySelector(".label-metric--protein dd").innerText'), /—/);
+  checks.labelCorrection = { score: corrected.nutrition.health_score.score, missingProtein: true, declaredServing: "30 g" };
   await action("Food Scan");
   await action("Label Scanning");
   assert.equal(await evaluate('Boolean(document.querySelector(".label-app .health-score-ring"))'), true);
@@ -170,7 +237,28 @@ try {
   assert.equal(await evaluate('document.documentElement.dataset.theme'), "light");
   await action("Label Scanning");
   assert.equal(await evaluate('document.documentElement.dataset.theme'), "light");
+  assert.equal(await evaluate('document.documentElement.scrollWidth'), 390);
+  await evaluate('document.querySelector("#allergens-title").scrollIntoView({ block: "center" })');
+  await screenshot("label-scanning-mobile-findings");
   checks.mobileAndSharedTheme = true;
+
+  await evaluate('Array.from(document.querySelectorAll(".label-more > summary")).find(node => node.innerText === "Ask about this label").click()');
+  await setValue("#product-question", "Does this contain milk?");
+  await action("Ask about this label");
+  await waitFor("label question answer", 'document.querySelector(".label-more [aria-live=polite]")?.innerText.toLowerCase().includes("milk")');
+  checks.labelQuestion = true;
+
+  await action("Scan another label");
+  await action("Enter label values");
+  await waitFor("manual label entry", 'Boolean(document.querySelector("dialog[open]"))');
+  await setValue("#label-edit-sodium_mg", "120");
+  await action("Save and update results");
+  await waitFor("missing nutrition basis", 'document.querySelector(".label-report")?.innerText.includes("Score unavailable")');
+  const unavailable = await evaluate('document.querySelector(".label-report").innerText');
+  assert.match(unavailable, /Basis not detected/);
+  assert.match(unavailable, /120 mg\s+Unable to assess/);
+  assert.match(unavailable, /findings may be incomplete/);
+  checks.manualEntryWithoutBasis = true;
 
   assert.deepEqual(errors, []);
   checks.consoleErrors = errors;

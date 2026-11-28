@@ -12,9 +12,9 @@ Launch LabelLens and open `http://127.0.0.1:8000`. The private benchmark ZIP con
 ## Label Scanning
 
 1. Choose **Label Scanning** in the top bar and skip the one-time profile setup for a guest demonstration.
-2. Upload `tests/fixtures/packaged-label.png` and choose **Analyze Food Label**. Review the extracted wheat and milk declarations, total sugar at 28 g, added sugars at 25 g, saturated fat at 11 g, and sodium at 820 mg per 100 g.
-3. Confirm the reviewed values to see the rule-based report. Inspect nutrition warnings, ingredient evidence, allergens, and the FSSAI declaration section.
-4. Ask **Does this contain milk?** in the product report to demonstrate an answer grounded in the current label. For account history, sign in and select the history option before saving an analysis.
+2. Upload `tests/fixtures/packaged-label.png` and choose **Analyze Food Label**. The report opens directly with the Health Score. Check the per-100-g nutrition overview, 820 mg of sodium, and the extracted wheat and milk declarations.
+3. Choose **Edit Detected Values** to correct the nutrition basis, serving size, nutrients, ingredients, or allergen declarations. Change sodium and choose **Save and update results** to rerun the analysis. You can enter values without a photo through **Enter label values**.
+4. Expand **Ask about this label** and ask **Does this contain milk?** for an answer grounded in the current label. **Packaging checks** shows available declaration checks, and **History** shows saved reports for signed-in users.
 5. Switch between the two modules and check that the active result remains in each workflow. Toggle the theme to see it apply to both modules.
 
-Stored-product comparisons depend on suitable catalog rows or the signed-in user’s saved reports. An empty catalog can legitimately produce no comparable alternative. OCR requires a legible photo and human confirmation before analysis.
+Stored-product comparisons depend on suitable catalog rows or the signed-in user’s saved reports. With no comparable products, the report shows an empty state. Use a legible photo and check important values against the package.
