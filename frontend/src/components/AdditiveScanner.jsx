@@ -61,19 +61,17 @@ export default function AdditiveScanner({ apiBaseUrl }) {
     revokeInactiveImagePreviewUrls(
       imagePreviewUrlsRef.current,
       scannedPreviewUrl,
-      (url) => URL.revokeObjectURL(url),
+      (url) => URL.revokeObjectURL(url)
     );
   }, [scannedPreviewUrl]);
 
   useEffect(
     () => () => {
-      revokeInactiveImagePreviewUrls(
-        imagePreviewUrlsRef.current,
-        null,
-        (url) => URL.revokeObjectURL(url),
+      revokeInactiveImagePreviewUrls(imagePreviewUrlsRef.current, null, (url) =>
+        URL.revokeObjectURL(url)
       );
     },
-    [],
+    []
   );
 
   async function handleImageUpload(file) {
@@ -116,7 +114,7 @@ export default function AdditiveScanner({ apiBaseUrl }) {
           const errData = await response.json();
           if (errData?.detail) msg = errData.detail;
         } catch {
-          // ignore json parse error
+          // ignore
         }
         throw new Error(msg);
       }
@@ -134,10 +132,7 @@ export default function AdditiveScanner({ apiBaseUrl }) {
 
       setExtractedIngredientsText(validatedText.text);
       setIngredientsText(validatedText.text);
-      if (
-        Array.isArray(data.food_suggestions) &&
-        data.food_suggestions.length > 0
-      ) {
+      if (Array.isArray(data.food_suggestions) && data.food_suggestions.length > 0) {
         setFoodSuggestions(data.food_suggestions);
       } else {
         setFoodSuggestions([]);
@@ -176,7 +171,7 @@ export default function AdditiveScanner({ apiBaseUrl }) {
           const data = await response.json();
           if (data?.detail) msg = data.detail;
         } catch {
-          // ignore json parse error
+          // ignore
         }
         throw new Error(msg);
       }
@@ -194,7 +189,7 @@ export default function AdditiveScanner({ apiBaseUrl }) {
     } catch (err) {
       setError(
         err instanceof TypeError
-          ? `Could not connect to Label Lens API at ${apiBaseUrl}. Ensure the backend is running.`
+          ? `Could not connect to LabelLens API at ${apiBaseUrl}. Ensure the backend is running.`
           : err.message
       );
     } finally {
@@ -228,7 +223,8 @@ export default function AdditiveScanner({ apiBaseUrl }) {
   function getVerdictDetails(result) {
     if (!result || result.total_additives_detected === 0) {
       return {
-        badgeClass: "verdict-clean",
+        panelClass: "panel",
+        chipClass: "chip chip--brand",
         title: "No Catalog Matches",
         subtitle:
           result?.total_ingredients_scanned > 0
@@ -239,22 +235,27 @@ export default function AdditiveScanner({ apiBaseUrl }) {
 
     if (result.counts.review_required > 0) {
       return {
-        badgeClass: "verdict-moderate",
-        title: `${result.counts.review_required} Entry${result.counts.review_required > 1 ? "s" : ""} Require Review`,
-        subtitle: "Legacy health and regulatory claims are withheld until authoritative sources are verified.",
+        panelClass: "panel panel--warn",
+        chipClass: "chip chip--warn",
+        title: `${result.counts.review_required} Entr${result.counts.review_required > 1 ? "ies" : "y"} Require Review`,
+        subtitle:
+          "Legacy health and regulatory claims are withheld until authoritative sources are verified.",
       };
     }
 
     if (result.counts.informational > 0) {
       return {
-        badgeClass: "verdict-low",
+        panelClass: "panel panel--info",
+        chipClass: "chip chip--brand",
         title: "Verified Information Found",
-        subtitle: "Verified source facts do not determine exposure or risk from a particular product.",
+        subtitle:
+          "Verified source facts do not determine exposure or risk from a particular product.",
       };
     }
 
     return {
-      badgeClass: "verdict-moderate",
+      panelClass: "panel panel--warn",
+      chipClass: "chip",
       title: "No Health Assessment Available",
       subtitle: "Ingredient identity alone cannot establish product safety or risk.",
     };
@@ -263,25 +264,25 @@ export default function AdditiveScanner({ apiBaseUrl }) {
   const verdict = getVerdictDetails(scanResult);
 
   return (
-    <div className="additive-scanner-layout">
-      {/* Left Input Column */}
-      <section className="analysis-card scanner-input-card">
-        <div className="card-heading">
+    <div className="split anim-rise">
+      <section className="card card--pad-lg stack">
+        <div className="card__head">
           <div>
-            <p className="step-label">INGREDIENT SCANNER</p>
-            <h2>Check for Additives & Ingredients</h2>
+            <p className="eyebrow">Ingredient scanner</p>
+            <h2 className="card__title" style={{ fontSize: "var(--step-2)" }}>
+              Check for Additives &amp; Ingredients
+            </h2>
           </div>
-          <span className="optional-label">Catalog-backed information</span>
+          <span className="chip">Catalog-backed</span>
         </div>
 
-        <p className="scanner-instructions">
-          Paste the ingredients text from any food or beverage label. Label Lens identifies
-          additives from a curated scientific knowledge base, highlights their functional purpose,
-          and displays evidence-based concern levels without labeling every additive as harmful.
+        <p className="small muted">
+          Paste ingredients text or upload a label photo. LabelLens identifies additives from a
+          curated scientific knowledge base, highlights functional purpose, and shows verification
+          status.
         </p>
 
-        {/* Gemini Vision Image Upload */}
-        <div className="scanner-image-upload-wrap">
+        <div className="result-row stack stack--xs">
           <input
             ref={fileInputRef}
             type="file"
@@ -292,59 +293,68 @@ export default function AdditiveScanner({ apiBaseUrl }) {
               event.currentTarget.value = "";
             }}
           />
-          <div className="scanner-image-upload-row">
-            <div className="scanner-upload-prompt">
-              <span aria-hidden="true">📸</span>
-              <span>Extract ingredient text from a label photo</span>
+          <div className="row row--between">
+            <div className="row row--tight">
+              <Icon name="camera" size={17} />
+              <span className="small strong">Extract ingredient text from a label photo</span>
             </div>
             {scannedImageName ? (
-              <div className="scanned-image-preview-badge">
+              <div className="row row--tight">
                 {scannedPreviewUrl && (
-                  <img src={scannedPreviewUrl} alt="Scanned label thumbnail" />
+                  <img
+                    src={scannedPreviewUrl}
+                    alt="Scanned label thumbnail"
+                    style={{ width: 32, height: 32, borderRadius: 6, objectFit: "cover" }}
+                  />
                 )}
-                <span>{scannedImageName}</span>
-                <button
+                <span className="xsmall muted truncate" style={{ maxWidth: 140 }}>
+                  {scannedImageName}
+                </span>
+                <Button
                   type="button"
-                  className="text-button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isUploadingImage}
                 >
                   Change
-                </button>
+                </Button>
               </div>
             ) : (
-              <button
+              <Button
                 type="button"
-                className="scanner-upload-btn"
+                variant="outline"
+                size="sm"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploadingImage}
               >
                 {isUploadingImage ? (
                   <>
-                    <span className="spinner" aria-hidden="true" />
-                    Analyzing image…
+                    <Spinner />
+                    <span>Analyzing…</span>
                   </>
                 ) : (
                   <>
-                    Upload package photo
-                    <span aria-hidden="true">↑</span>
+                    <Icon name="upload" size={15} />
+                    <span>Upload photo</span>
                   </>
                 )}
-              </button>
+              </Button>
             )}
           </div>
-          <ImageProcessingDisclosure />
+          <div className="xsmall faint">
+            <ImageProcessingDisclosure />
+          </div>
         </div>
 
-        {/* Quick Presets */}
-        <div className="presets-container">
-          <span className="presets-label">Try a sample label:</span>
-          <div className="preset-chips">
+        <div className="stack stack--xs">
+          <span className="eyebrow">Try a sample label</span>
+          <div className="row">
             {PRESETS.map((preset, idx) => (
               <button
                 key={idx}
                 type="button"
-                className="preset-chip"
+                className="chip chip--select"
                 title={preset.description}
                 onClick={() => handlePresetSelect(preset.text)}
               >
@@ -355,33 +365,34 @@ export default function AdditiveScanner({ apiBaseUrl }) {
         </div>
 
         <form
+          className="stack stack--sm"
           onSubmit={(e) => {
             e.preventDefault();
             runScan();
           }}
         >
           {extractedIngredientsText && (
-            <section className="ingredient-review-source" aria-labelledby="ocr-source-title">
-              <h3 id="ocr-source-title">Original OCR extraction</h3>
-              <p>This text is read-only evidence from the uploaded image.</p>
-              <pre>{extractedIngredientsText}</pre>
+            <section className="panel panel--info stack stack--xs" aria-labelledby="ocr-source-title">
+              <h3 id="ocr-source-title" className="small strong">
+                Original OCR extraction
+              </h3>
+              <p className="xsmall muted">This text is read-only evidence from the uploaded image.</p>
+              <pre className="evidence-pre">{extractedIngredientsText}</pre>
             </section>
           )}
 
-          <label className="input-group" htmlFor="ingredients-input">
-            <span className="input-label">
-              {extractedIngredientsText
-                ? "Reviewed ingredients list (editable)"
-                : "Ingredients list"}
+          <label className="field" htmlFor="ingredients-input">
+            <span className="field__label">
+              {extractedIngredientsText ? "Reviewed ingredients list (editable)" : "Ingredients list"}
             </span>
-            <span className="input-description">
+            <span className="field__hint">
               {extractedIngredientsText
                 ? "Check and correct the OCR text. Only this edited field is submitted for analysis."
                 : "Comma-separated ingredients (e.g. “wheat flour, water, titanium dioxide (E171), citric acid”)"}
             </span>
             <textarea
               id="ingredients-input"
-              className="ingredients-textarea"
+              className="textarea"
               rows={5}
               maxLength={MAX_INGREDIENT_TEXT_LENGTH}
               placeholder="e.g. Enriched flour, water, high fructose corn syrup, potassium bromate, citric acid..."
@@ -389,8 +400,9 @@ export default function AdditiveScanner({ apiBaseUrl }) {
               onChange={(e) => updateIngredientsText(e.target.value)}
             />
           </label>
+
           {extractedIngredientsText && (
-            <p className="ingredient-review-status" role="status">
+            <p className="xsmall faint" role="status">
               {ingredientsText.trim() === extractedIngredientsText
                 ? "Reviewed text is unchanged from OCR."
                 : "Reviewed text has been edited by you."}
@@ -398,36 +410,41 @@ export default function AdditiveScanner({ apiBaseUrl }) {
           )}
 
           {error && (
-            <p className="form-error" role="alert">
-              <span aria-hidden="true">!</span>
-              {error}
-            </p>
+            <div className="panel panel--danger" role="alert">
+              <p className="small">{error}</p>
+            </div>
           )}
 
-          <div className="scanner-actions">
+          <div className="row">
             <Button
               type="submit"
+              variant="primary"
+              size="lg"
+              className="grow"
               disabled={isScanning || !ingredientsText.trim()}
             >
               {isScanning ? (
                 <>
                   <Spinner />
-                  Scanning ingredients…
+                  <span>Scanning ingredients…</span>
                 </>
               ) : (
                 <>
-                  {extractedIngredientsText
-                    ? "Analyze reviewed ingredients"
-                    : "Scan for additives"}
-                  <span aria-hidden="true">→</span>
+                  <Icon name="search" size={17} />
+                  <span>
+                    {extractedIngredientsText
+                      ? "Analyze reviewed ingredients"
+                      : "Scan for additives"}
+                  </span>
                 </>
               )}
             </Button>
 
             {ingredientsText && (
-              <button
+              <Button
                 type="button"
-                className="clear-button"
+                variant="outline"
+                size="lg"
                 onClick={() => {
                   setIngredientsText("");
                   setExtractedIngredientsText("");
@@ -442,156 +459,136 @@ export default function AdditiveScanner({ apiBaseUrl }) {
                 }}
               >
                 Clear
-              </button>
+              </Button>
             )}
           </div>
         </form>
 
-        <div className="educational-note-card">
-          <div className="educational-note-header">
-            <span className="info-icon">
-              <Icon name="sparkle" size={17} />
-            </span>
-            <strong>The Scientific Approach</strong>
+        <div className="panel stack stack--xs">
+          <div className="row row--tight">
+            <Icon name="sparkle" size={16} />
+            <strong className="small">The Scientific Approach</strong>
           </div>
-          <p>
-            Food additives can serve different technical purposes. Review each
-            entry's source and verification state; a catalog match does not
-            establish product exposure, safety, or health effects.
+          <p className="xsmall muted">
+            Food additives serve different technical purposes. Review each entry&apos;s source and
+            verification state; a catalog match does not establish product exposure, safety, or
+            health effects.
           </p>
         </div>
       </section>
 
-      {/* Right Results Column */}
-      <section className="results-card scanner-results-card" aria-live="polite">
+      <section className="card card--pad-lg stack" aria-live="polite">
         {scanResult ? (
-          <div className="results-content">
-            <p className="step-label">EVALUATION SUMMARY</p>
-            {analysisSource && (
-              <p className="ingredient-analysis-source">
-                Analysis based on: {analysisSource}.
-                {analyzedIngredientsText &&
-                  ` ${analyzedIngredientsText.length} characters submitted.`}
+          <div className="stack">
+            <div className="card__head">
+              <p className="eyebrow">Evaluation summary</p>
+              {analysisSource && <span className="chip">{analysisSource}</span>}
+            </div>
+
+            {analyzedIngredientsText && (
+              <p className="xsmall faint num">
+                {analyzedIngredientsText.length} characters submitted.
               </p>
             )}
-            <div className={`verdict-banner ${verdict.badgeClass}`}>
-              <div>
-                <span className="verdict-tag">Overall Assessment</span>
-                <h3 className="verdict-title">{verdict.title}</h3>
-                <p className="verdict-subtitle">{verdict.subtitle}</p>
+
+            <div className={`${verdict.panelClass} stack stack--xs`}>
+              <span className={verdict.chipClass} style={{ width: "fit-content" }}>
+                Overall Assessment
+              </span>
+              <h3 className="card__title" style={{ fontSize: "var(--step-1)" }}>
+                {verdict.title}
+              </h3>
+              <p className="small muted">{verdict.subtitle}</p>
+            </div>
+
+            <div className="grid grid--auto">
+              <div className="result-row stat">
+                <span className="stat__label">Scanned</span>
+                <strong className="stat__value num">{scanResult.total_ingredients_scanned}</strong>
+              </div>
+              <div className="result-row stat">
+                <span className="stat__label">Review Required</span>
+                <strong className="stat__value num" style={{ color: "var(--warn)" }}>
+                  {scanResult.counts.review_required}
+                </strong>
+              </div>
+              <div className="result-row stat">
+                <span className="stat__label">Verified Info</span>
+                <strong className="stat__value num" style={{ color: "var(--brand)" }}>
+                  {scanResult.counts.informational}
+                </strong>
               </div>
             </div>
 
-            <div className="stats-grid">
-              <div className="stat-box">
-                <span className="stat-label">Scanned</span>
-                <strong className="stat-number">{scanResult.total_ingredients_scanned}</strong>
-              </div>
-              <div className="stat-box stat-review">
-                <span className="stat-label">Review Required</span>
-                <strong className="stat-number">{scanResult.counts.review_required}</strong>
-              </div>
-              <div className="stat-box stat-info">
-                <span className="stat-label">Verified Information</span>
-                <strong className="stat-number">{scanResult.counts.informational}</strong>
-              </div>
-            </div>
-
-            {/* Identified Additives List */}
             {scanResult.matched_additives.length > 0 ? (
-              <div className="matched-additives-section">
-                <h4 className="section-subheading">
+              <div className="stack stack--sm">
+                <h4 className="eyebrow">
                   Identified Additives ({scanResult.matched_additives.length})
                 </h4>
-
-                <div className="additives-card-list">
+                <div className="result-list">
                   {scanResult.matched_additives.map((additive) => {
-                    const levelClass =
-                      additive.verification_status === "REVIEW_REQUIRED"
-                        ? "level-review-required"
-                        : "level-informational";
-                    const levelLabel =
-                      additive.verification_status === "REVIEW_REQUIRED"
-                        ? "Review required"
-                        : additive.verification_status === "PROVISIONAL"
+                    const isReview = additive.verification_status === "REVIEW_REQUIRED";
+                    const levelLabel = isReview
+                      ? "Review required"
+                      : additive.verification_status === "PROVISIONAL"
                         ? "Provisional"
                         : "Verified facts";
 
                     return (
-                      <article className={`additive-detail-card ${levelClass}`} key={additive.id}>
-                        <div className="additive-card-header">
-                          <div>
-                            <div className="additive-name-row">
-                              <h5 className="additive-name">{additive.name}</h5>
-                              {additive.e_number && (
-                                <span className="e-number-pill">{additive.e_number}</span>
-                              )}
-                            </div>
-                            <span className="detected-in-text">
-                              Detected in: &ldquo;{additive.detected_in_ingredient}&rdquo;
-                            </span>
+                      <article className="result-row stack stack--xs" key={additive.id}>
+                        <div className="result-row__head">
+                          <div className="row row--tight">
+                            <strong>{additive.name}</strong>
+                            {additive.e_number && <span className="chip">{additive.e_number}</span>}
                           </div>
-                          <span className={`concern-badge ${levelClass}`}>
+                          <span className={`chip ${isReview ? "chip--warn" : "chip--brand"}`}>
                             {levelLabel}
                           </span>
                         </div>
-
-                        <div className="additive-card-body">
-                          <div className="additive-info-row">
-                            <span className="info-key">Purpose:</span>
-                            <span className="info-val">{additive.purpose}</span>
-                          </div>
-
-                          <div className="additive-info-row">
-                            <span className="info-key">Evidence:</span>
-                            <span className="info-val evidence-summary">
-                              {additive.concern_summary}
-                            </span>
-                          </div>
-
-                          <div className="additive-info-row">
-                            <span className="info-key">Regulatory Reference:</span>
-                            <span className="info-val regulatory-val">
-                              {additive.regulatory_status}
-                            </span>
-                          </div>
-
-                          <div className="additive-recommendation">
-                            <span>{additive.recommendation}</span>
-                          </div>
-                        </div>
-
-                        <footer className="additive-card-footer">
-                          <span>
-                            Source: {additive.evidence_source || "No verified source citation"}
-                            {additive.evidence_url ? ` — ${additive.evidence_url}` : ""}
-                          </span>
-                        </footer>
+                        <p className="xsmall faint">
+                          Detected in: &ldquo;{additive.detected_in_ingredient}&rdquo;
+                        </p>
+                        <p className="small muted">
+                          <strong style={{ color: "var(--text)" }}>Purpose:</strong>{" "}
+                          {additive.purpose}
+                        </p>
+                        <p className="small muted">
+                          <strong style={{ color: "var(--text)" }}>Evidence:</strong>{" "}
+                          {additive.concern_summary}
+                        </p>
+                        <p className="small muted">
+                          <strong style={{ color: "var(--text)" }}>Regulatory:</strong>{" "}
+                          {additive.regulatory_status}
+                        </p>
+                        <p className="xsmall muted">{additive.recommendation}</p>
+                        <p className="xsmall faint">
+                          Source: {additive.evidence_source || "No verified source citation"}
+                          {additive.evidence_url ? ` — ${additive.evidence_url}` : ""}
+                        </p>
                       </article>
                     );
                   })}
                 </div>
               </div>
             ) : (
-              <div className="no-additives-box">
-                <span className="check-mark">
-                  <Icon name="check" size={22} />
-                </span>
-                <h4>No Catalog Matches</h4>
-                <p>
+              <div className="empty" style={{ paddingBlock: "var(--space-md)" }}>
+                <div className="empty__icon">
+                  <Icon name="check" size={26} />
+                </div>
+                <h4 className="empty__title">No Catalog Matches</h4>
+                <p className="empty__text">
                   No current catalog entry matched. This does not establish ingredient absence,
                   product safety, or a complete label review.
                 </p>
               </div>
             )}
 
-            {/* Unmatched / Base Ingredients Tags */}
             {scanResult.unmatched_ingredients.length > 0 && (
-              <div className="unmatched-section">
-                <span className="unmatched-title">Base & Natural Ingredients:</span>
-                <div className="unmatched-tags">
+              <div className="stack stack--xs">
+                <span className="eyebrow">Base &amp; Natural Ingredients</span>
+                <div className="ingredient-chips">
                   {scanResult.unmatched_ingredients.map((item, index) => (
-                    <span className="ingredient-tag" key={index}>
+                    <span className="chip" key={index}>
                       {item}
                     </span>
                   ))}
@@ -599,109 +596,50 @@ export default function AdditiveScanner({ apiBaseUrl }) {
               </div>
             )}
 
-            {/* Food Suggestions from Gemini Vision */}
             {foodSuggestions?.length > 0 && (
-              <div className="food-suggestions-section" style={{ marginTop: "24px", padding: "20px" }}>
-                <div className="food-suggestions-header">
-                  <div className="food-suggestions-title-group">
-                    <span className="suggestion-badge-icon" aria-hidden="true">
-                      🌱
-                    </span>
-                    <div>
-                      <p className="step-label">GENERAL FOOD IDEAS</p>
-                      <h4
-                        style={{
-                          margin: 0,
-                          fontSize: "1.15rem",
-                          fontWeight: 700,
-                          color: "#1a3826",
-                        }}
-                      >
-                        General Food Suggestions
-                      </h4>
-                    </div>
-                  </div>
-                  <span className="ai-vision-pill">
+              <div className="panel panel--info stack stack--sm">
+                <div className="row row--between">
+                  <strong className="small">General Food Suggestions</strong>
+                  <span className="chip">
                     {visionProvider === "gemini"
                       ? "AI-generated ideas · not verified"
                       : "General food ideas"}
                   </span>
                 </div>
-                <p className="suggestion-qualification">
-                  General suggestions only—not personalized or verified
-                  comparisons with this product. No nutrient savings or health
-                  outcomes are established.
+                <p className="xsmall muted">
+                  General suggestions only—not personalized or verified comparisons with this
+                  product.
                 </p>
-
-                {dietaryAdvice && (
-                  <div className="dietary-advice-card">
-                    <span className="advice-icon" aria-hidden="true">
-                      💡
-                    </span>
-                    <div className="advice-content">
-                      <strong>General Nutrition Note</strong>
-                      <p>{dietaryAdvice}</p>
-                    </div>
-                  </div>
-                )}
-
-                <div className="food-suggestions-grid">
+                {dietaryAdvice && <p className="small muted">{dietaryAdvice}</p>}
+                <div className="grid grid--auto">
                   {foodSuggestions.map((item, index) => (
-                    <article
-                      className="food-suggestion-card"
-                      key={`${item.name}-${index}`}
-                    >
-                      <div className="suggestion-card-top">
-                        <span className="suggestion-category-tag">
-                          {item.category}
-                        </span>
-                        <span className="suggestion-icon" aria-hidden="true">
-                          🥗
-                        </span>
-                      </div>
-                      <h5 className="suggestion-food-name">{item.name}</h5>
-                      <p className="suggestion-reason">{item.reason}</p>
-                      {item.highlights?.length > 0 && (
-                        <div className="suggestion-highlights">
-                          {item.highlights.map((h, i) => (
-                            <span className="highlight-pill" key={i}>
-                              ✓ {h}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                    <article className="result-row stack stack--xs" key={`${item.name}-${index}`}>
+                      <span className="chip" style={{ width: "fit-content" }}>
+                        {item.category}
+                      </span>
+                      <strong className="small">{item.name}</strong>
+                      <p className="xsmall muted">{item.reason}</p>
                     </article>
                   ))}
                 </div>
               </div>
             )}
 
-            <p className="disclaimer">{scanResult.guidance_note}</p>
+            <p className="xsmall faint">{scanResult.guidance_note}</p>
           </div>
         ) : (
-          <div className="empty-results">
-            <span className="empty-icon" aria-hidden="true">
-              <svg viewBox="0 0 48 48" fill="none">
-                <path
-                  d="M18 10h12M24 10v14M16 38h16a4 4 0 0 0 4-4V24L28 14h-8L12 24v10a4 4 0 0 0 4 4z"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle cx="21" cy="30" r="1.5" fill="currentColor" />
-                <circle cx="27" cy="33" r="1.5" fill="currentColor" />
-              </svg>
-            </span>
-            <h2>Additive scan results will appear here</h2>
-            <p>
+          <div className="empty">
+            <div className="empty__icon">
+              <Icon name="ingredients" size={28} />
+            </div>
+            <h2 className="empty__title">Additive scan results will appear here</h2>
+            <p className="empty__text">
               Enter or select an ingredients list on the left to scan for additives, analyze their
               purpose, and review evidence-based concern levels.
             </p>
-            <div className="scanner-empty-hints">
-              <span className="hint-pill">Source-aware records</span>
-              <span className="hint-pill">Review status shown</span>
-              <span className="hint-pill">No match is not proof of safety</span>
+            <div className="row">
+              <span className="chip">Source-aware records</span>
+              <span className="chip">Review status shown</span>
             </div>
           </div>
         )}

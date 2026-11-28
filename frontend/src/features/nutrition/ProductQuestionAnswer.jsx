@@ -1,6 +1,8 @@
 import { useState } from "react";
 
 import Button from "../../components/ui/Button";
+import Icon from "../../components/ui/Icon";
+import Spinner from "../../components/ui/Spinner";
 import { getAssistantModeLabel } from "./productAnalysisUtils";
 import { requestProductAnswer } from "./productQuestionApi";
 
@@ -42,23 +44,30 @@ export default function ProductQuestionAnswer({
   }
 
   return (
-    <section className="product-qa-section" aria-labelledby="product-qa-title">
-      <h3 id="product-qa-title">Ask about this product</h3>
-      <p>
-        Uses the configured server-side AI assistant when available, otherwise
-        a deterministic product-data fallback. AI explanations are not verified
-        facts and are limited to this report.
+    <section className="card card--pad-lg stack" aria-labelledby="product-qa-title">
+      <div className="card__head">
+        <div>
+          <p className="eyebrow">Product Q&amp;A</p>
+          <h3 id="product-qa-title">Ask about this product</h3>
+        </div>
+        <Icon name="sparkle" size={20} />
+      </div>
+
+      <p className="small muted">
+        Uses the configured server-side AI assistant when available, otherwise a deterministic
+        product-data fallback. AI explanations are not verified facts and are limited to this report.
       </p>
-      <p className="product-qa-privacy">
-        When enabled by the server, your question and this report context
-        (including any profile assessment) are sent to the configured AI
-        provider. Avoid including personal information in your question.
+      <p className="xsmall faint">
+        When enabled by the server, your question and this report context (including any profile
+        assessment) are sent to the configured AI provider. Avoid including personal information.
       </p>
-      <form onSubmit={submitQuestion} aria-busy={isAsking}>
-        <label className="input-group" htmlFor="product-question">
-          <span className="input-label">Your question</span>
+
+      <form className="stack stack--sm" onSubmit={submitQuestion} aria-busy={isAsking}>
+        <label className="field" htmlFor="product-question">
+          <span className="field__label">Your question</span>
           <textarea
             id="product-question"
+            className="textarea"
             rows="3"
             maxLength="500"
             value={question}
@@ -67,61 +76,81 @@ export default function ProductQuestionAnswer({
             required
           />
         </label>
-        {error && <p className="form-error" role="alert">{error}</p>}
-        <Button type="submit" disabled={isAsking || !question.trim()}>
-          {isAsking ? "Asking…" : "Ask about this label"}
+
+        {error && (
+          <div className="panel panel--danger" role="alert">
+            <p className="small">{error}</p>
+          </div>
+        )}
+
+        <Button type="submit" variant="primary" disabled={isAsking || !question.trim()}>
+          {isAsking ? (
+            <>
+              <Spinner />
+              <span>Asking…</span>
+            </>
+          ) : (
+            <>
+              <Icon name="sparkle" size={17} />
+              <span>Ask about this label</span>
+            </>
+          )}
         </Button>
       </form>
+
       {answer && (
-        <div className="product-qa-answer" aria-live="polite">
-          <p className="product-qa-mode" role="status">
+        <div className="panel stack stack--xs" aria-live="polite">
+          <span className="chip chip--brand" role="status" style={{ width: "fit-content" }}>
             {getAssistantModeLabel(answer)}
-          </p>
+          </span>
           {typeof answer.answer === "string" ? (
-            <p>{answer.answer}</p>
+            <p className="small">{answer.answer}</p>
           ) : answer.answer != null ? (
-            <pre>{JSON.stringify(answer.answer, null, 2)}</pre>
+            <pre className="evidence-pre">{JSON.stringify(answer.answer, null, 2)}</pre>
           ) : (
-            <p>The backend did not return an answer.</p>
+            <p className="small muted">The backend did not return an answer.</p>
           )}
           {answer.evidence != null && (
-            <details>
+            <details className="disclosure">
               <summary>
                 {answer.response_mode === "AI_GENERATED"
                   ? "Evidence paths supplied to the AI"
                   : "Evidence used"}
               </summary>
-              <pre>{JSON.stringify(answer.evidence, null, 2)}</pre>
+              <pre className="evidence-pre">{JSON.stringify(answer.evidence, null, 2)}</pre>
             </details>
           )}
           {answer.missing_information?.length > 0 && (
-            <div>
-              <strong>Information not available</strong>
-              <ul>
+            <div className="stack stack--xs">
+              <strong className="small">Information not available</strong>
+              <ul className="xsmall muted">
                 {answer.missing_information.map((item, index) => (
-                  <li key={`${item}-${index}`}>{item}</li>
+                  <li key={`${item}-${index}`}>• {item}</li>
                 ))}
               </ul>
             </div>
           )}
-          {answer.limitations != null && (
-            <div>
-              <strong>Limitations</strong>
+          {answer.limitations != null ? (
+            <div className="stack stack--xs">
+              <strong className="small">Limitations</strong>
               {Array.isArray(answer.limitations) ? (
-                <ul>
+                <ul className="xsmall muted">
                   {answer.limitations.map((limitation, index) => (
-                    <li key={index}>{typeof limitation === "string" ? limitation : JSON.stringify(limitation)}</li>
+                    <li key={index}>
+                      • {typeof limitation === "string" ? limitation : JSON.stringify(limitation)}
+                    </li>
                   ))}
                 </ul>
               ) : (
-                <p>{typeof answer.limitations === "string" ? answer.limitations : JSON.stringify(answer.limitations)}</p>
+                <p className="xsmall muted">
+                  {typeof answer.limitations === "string"
+                    ? answer.limitations
+                    : JSON.stringify(answer.limitations)}
+                </p>
               )}
             </div>
-          )}
-          {answer.limitations == null && (
-            <p className="product-qa-limitation-status">
-              No separate limitations field was returned by the backend.
-            </p>
+          ) : (
+            <p className="xsmall faint">No separate limitations field was returned by the backend.</p>
           )}
         </div>
       )}

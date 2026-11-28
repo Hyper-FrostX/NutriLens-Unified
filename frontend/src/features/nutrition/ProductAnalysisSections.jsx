@@ -12,35 +12,44 @@ function ValueList({ value, expertMode, depth = 0 }) {
   }
   if (typeof value === "string") return <span>{value || "Not provided"}</span>;
   if (Array.isArray(value)) {
-    if (value.length === 0) return <span>No entries returned.</span>;
+    if (value.length === 0) return <span className="muted">No entries returned.</span>;
     if (value.every((item) => typeof item === "string" || typeof item === "number")) {
       return (
-        <ul className="product-analysis-value-list">
-          {value.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}
-        </ul>
+        <div className="ingredient-chips">
+          {value.map((item, index) => (
+            <span className="chip" key={`${item}-${index}`}>
+              {item}
+            </span>
+          ))}
+        </div>
       );
     }
     return (
-      <ul className="product-analysis-value-list">
+      <ul className="stack stack--xs">
         {value.map((item, index) => (
-          <li key={index}><ValueList value={item} expertMode={expertMode} depth={depth + 1} /></li>
+          <li key={index} className="result-row">
+            <ValueList value={item} expertMode={expertMode} depth={depth + 1} />
+          </li>
         ))}
       </ul>
     );
   }
   if (depth >= 3) return <span>Additional detail returned.</span>;
 
-  const entries = Object.entries(value).filter(([key, item]) =>
-    item != null && (expertMode || !["evidence_context", "threshold_explanation"].includes(key))
+  const entries = Object.entries(value).filter(
+    ([key, item]) =>
+      item != null && (expertMode || !["evidence_context", "threshold_explanation"].includes(key))
   );
-  if (entries.length === 0) return <span>No details returned.</span>;
+  if (entries.length === 0) return <span className="muted">No details returned.</span>;
 
   return (
-    <dl className="product-analysis-data">
+    <dl className="kv">
       {entries.map(([key, item]) => (
         <div key={key}>
-          <dt>{labelFor(key)}</dt>
-          <dd><ValueList value={item} expertMode={expertMode} depth={depth + 1} /></dd>
+          <dt className="kv__k">{labelFor(key)}</dt>
+          <dd className="kv__v">
+            <ValueList value={item} expertMode={expertMode} depth={depth + 1} />
+          </dd>
         </div>
       ))}
     </dl>
@@ -49,16 +58,19 @@ function ValueList({ value, expertMode, depth = 0 }) {
 
 function AnalysisSection({ title, data, expertMode, children }) {
   return (
-    <section className="product-analysis-section">
-      <div className="product-analysis-section-heading">
+    <section className="card card--pad-lg stack stack--sm">
+      <div className="card__head">
         <h3>{title}</h3>
-        <span className="product-status" role="status">{getSectionStatus(data)}</span>
+        <span className="chip chip--dot" role="status">
+          {getSectionStatus(data)}
+        </span>
       </div>
-      {children ?? (
-        data == null
-          ? <p className="muted-copy">This section was not returned by the backend.</p>
-          : <ValueList value={data} expertMode={expertMode} />
-      )}
+      {children ??
+        (data == null ? (
+          <p className="small muted">This section was not returned by the backend.</p>
+        ) : (
+          <ValueList value={data} expertMode={expertMode} />
+        ))}
     </section>
   );
 }
@@ -69,7 +81,7 @@ export default function ProductAnalysisSections({ analysisResult, expertMode }) 
   const additionalNutrients = analysisResult.nutrition_analysis?.additional_nutrients ?? {};
 
   return (
-    <div className="product-analysis-sections">
+    <div className="stack">
       <FoodIntelligenceSections
         intelligence={analysisResult.food_intelligence}
         expertMode={expertMode}
@@ -117,11 +129,7 @@ export default function ProductAnalysisSections({ analysisResult, expertMode }) 
         data={analysisResult.alternatives}
         expertMode={expertMode}
       />
-      <AnalysisSection
-        title="Limitations"
-        data={limitations}
-        expertMode={expertMode}
-      />
+      <AnalysisSection title="Limitations" data={limitations} expertMode={expertMode} />
     </div>
   );
 }

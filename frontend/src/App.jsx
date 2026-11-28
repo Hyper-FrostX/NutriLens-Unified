@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import AppShell from "./components/layout/AppShell";
-import AdditiveScanner from "./components/AdditiveScanner";
-import FssaiGuide from "./components/FssaiGuide";
-import NutritionWorkspace from "./features/nutrition/NutritionWorkspace";
+import LabelNavigation from "./components/layout/LabelNavigation";
+import "./styles/components.css";
+import "./styles/labellens.css";
 import AccountPanel from "./features/nutrition/AccountPanel";
-import HealthOnboarding from "./features/onboarding/HealthOnboarding";
 import { createAuthSession } from "./features/auth/authSession.js";
 import { buildHealthProfileUpdate } from "./features/nutrition/healthPreferences.js";
-import "./App.css";
+import { LabelScanningModule } from "./modules/labelScanning";
 
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
+  import.meta.env.VITE_API_BASE_URL || "/api/label"
 ).replace(/\/+$/, "");
 
 function hasCompletedOnboarding() {
@@ -44,7 +42,7 @@ async function readProfileResponse(response, onAuthExpired) {
   return data;
 }
 
-export default function App() {
+export default function App({ slots }) {
   const [activeSection, setActiveSection] = useState("analyzer");
   const [showOnboarding, setShowOnboarding] = useState(() => !hasCompletedOnboarding());
   const [requiresSignIn, setRequiresSignIn] = useState(false);
@@ -66,6 +64,7 @@ export default function App() {
   const [showIngredientExplorer, setShowIngredientExplorer] = useState(false);
   const [authSession, setAuthSession] = useState(null);
   const [sessionExpired, setSessionExpired] = useState(false);
+
 
   useEffect(() => {
     if (!authSession) return undefined;
@@ -109,18 +108,21 @@ export default function App() {
     setPreferences((current) => ({ ...current, ...nextPreferences }));
   }, []);
 
-  const onPreferencesLoaded = useCallback((profile) => {
-    setPreferences((current) => ({
-      ...current,
-      ...(!showOnboarding || !onboardingTouchedRef.current.healthConditions
-        ? { healthConditions: profile.health_conditions }
-        : {}),
-      ...(!showOnboarding || !onboardingTouchedRef.current.allergens
-        ? { allergens: profile.allergens }
-        : {}),
-      expertiseLevel: profile.expertise_level,
-    }));
-  }, [showOnboarding]);
+  const onPreferencesLoaded = useCallback(
+    (profile) => {
+      setPreferences((current) => ({
+        ...current,
+        ...(!showOnboarding || !onboardingTouchedRef.current.healthConditions
+          ? { healthConditions: profile.health_conditions }
+          : {}),
+        ...(!showOnboarding || !onboardingTouchedRef.current.allergens
+          ? { allergens: profile.allergens }
+          : {}),
+        expertiseLevel: profile.expertise_level,
+      }));
+    },
+    [showOnboarding]
+  );
 
   function changeHealthConditions(healthConditions) {
     onboardingTouchedRef.current.healthConditions = true;
@@ -177,11 +179,7 @@ export default function App() {
               "Content-Type": "application/json",
             },
             body: JSON.stringify(
-              buildHealthProfileUpdate(
-                currentProfile,
-                healthConditions,
-                allergens
-              )
+              buildHealthProfileUpdate(currentProfile, healthConditions, allergens)
             ),
           }),
           expireAuthSession
@@ -194,7 +192,7 @@ export default function App() {
       } catch (error) {
         setPreferencesError(
           error instanceof TypeError
-            ? `Could not connect to the Label Lens API at ${API_BASE_URL}.`
+            ? `Could not connect to the LabelLens API at ${API_BASE_URL}.`
             : error.message
         );
         setIsSavingPreferences(false);
@@ -252,7 +250,7 @@ export default function App() {
     } catch (error) {
       setPreferenceNotice(
         error instanceof TypeError
-          ? `Could not connect to the Label Lens API at ${API_BASE_URL}.`
+          ? `Could not connect to the LabelLens API at ${API_BASE_URL}.`
           : error.message
       );
       setPreferenceNoticeKind("error");
@@ -284,82 +282,40 @@ export default function App() {
   );
 
   return (
-    <AppShell
-      activeSection={activeSection}
-      onNavigate={navigate}
-      headerAction={accountPanel}
-      onboarding={showOnboarding}
-    >
-      {showOnboarding ? (
-        <>
-          <HealthOnboarding
-            healthConditions={preferences.healthConditions}
-            allergens={preferences.allergens}
-            onHealthConditionsChange={changeHealthConditions}
-            onAllergensChange={changeAllergens}
-            onContinue={continueFromOnboarding}
-            onSkip={finishOnboarding}
-            requiresSignIn={requiresSignIn}
-            error={preferencesError}
-            isSaving={isSavingPreferences}
-          />
-        </>
-      ) : activeSection === "fssai" ? (
-        <>
-          {onboardingStorageWarning && (
-            <p className="legacy-api-notice" role="status">{onboardingStorageWarning}</p>
-          )}
-          <FssaiGuide onAnalyze={() => navigate("analyzer")} />
-        </>
-      ) : activeSection === "preferences" ? (
-        <HealthOnboarding
-          editingMode
-          healthConditions={preferences.healthConditions}
-          allergens={preferences.allergens}
-          onHealthConditionsChange={changeHealthConditions}
-          onAllergensChange={changeAllergens}
-          onSave={savePreferencesFromNavigation}
-          onBack={() => navigate("analyzer")}
-          requiresSignIn={Boolean(authSession?.accessToken)}
-          error={preferenceNoticeKind === "error" ? preferenceNotice : ""}
-          isSaving={isSavingPreferences}
-          notice={preferenceNotice}
-          noticeKind={preferenceNoticeKind}
-        />
-      ) : showIngredientExplorer ? (
-        <>
-          {onboardingStorageWarning && (
-            <p className="legacy-api-notice" role="status">{onboardingStorageWarning}</p>
-          )}
-          <main className="ingredient-explorer-page">
-            <button
-              type="button"
-              className="back-to-analyzer"
-              onClick={() => setShowIngredientExplorer(false)}
-            >
-              ← Back to Label Analyzer
-            </button>
-            <AdditiveScanner apiBaseUrl={API_BASE_URL} />
-          </main>
-        </>
-      ) : (
-        <>
-          {onboardingStorageWarning && (
-            <p className="legacy-api-notice" role="status">{onboardingStorageWarning}</p>
-          )}
-          <NutritionWorkspace
-            accessToken={authSession?.accessToken ?? ""}
-            healthConditions={preferences.healthConditions}
-            allergens={preferences.allergens}
-            explanationLevel={preferences.expertiseLevel}
-            onExplanationLevelChange={(expertiseLevel) =>
-              updatePreferences({ expertiseLevel })
-            }
-            onShowIngredients={() => setShowIngredientExplorer(true)}
-            onAuthExpired={expireAuthSession}
-          />
-        </>
-      )}
-    </AppShell>
+    <div className="page">
+      <LabelNavigation
+        slots={slots}
+        active={showIngredientExplorer ? "ingredients" : activeSection}
+        onboarding={showOnboarding}
+        onNavigate={navigate}
+        account={accountPanel}
+      />
+      <LabelScanningModule
+        apiBaseUrl={API_BASE_URL}
+        activeSection={activeSection}
+        onNavigate={navigate}
+        showOnboarding={showOnboarding}
+        showIngredientExplorer={showIngredientExplorer}
+        onShowIngredientExplorerChange={setShowIngredientExplorer}
+        onboardingStorageWarning={onboardingStorageWarning}
+        preferences={preferences}
+        onChangeHealthConditions={changeHealthConditions}
+        onChangeAllergens={changeAllergens}
+        onContinueOnboarding={continueFromOnboarding}
+        onSkipOnboarding={finishOnboarding}
+        onSavePreferencesFromNavigation={savePreferencesFromNavigation}
+        onExplanationLevelChange={(expertiseLevel) =>
+          updatePreferences({ expertiseLevel })
+        }
+        requiresSignIn={requiresSignIn}
+        preferencesError={preferencesError}
+        isSavingPreferences={isSavingPreferences}
+        preferenceNotice={preferenceNotice}
+        preferenceNoticeKind={preferenceNoticeKind}
+        accessToken={authSession?.accessToken ?? ""}
+        onAuthExpired={expireAuthSession}
+        onOpenAccount={() => setIsAccountOpen(true)}
+      />
+    </div>
   );
 }

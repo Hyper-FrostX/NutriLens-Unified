@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import Button from "../../components/ui/Button";
+import Icon from "../../components/ui/Icon";
+import Spinner from "../../components/ui/Spinner";
 import HealthPreferencePicker from "../onboarding/HealthPreferencePicker";
 import { buildHealthProfileUpdate } from "./healthPreferences.js";
 import { getApiErrorMessage } from "./nutritionUtils";
@@ -77,7 +79,7 @@ export default function AccountPanel({
         if (active && requestError.status !== 401) {
           setError(
             requestError instanceof TypeError
-              ? `Could not connect to the Label Lens API at ${apiBaseUrl}.`
+              ? `Could not connect to the LabelLens API at ${apiBaseUrl}.`
               : requestError.message
           );
         }
@@ -120,7 +122,7 @@ export default function AccountPanel({
     } catch (requestError) {
       setError(
         requestError instanceof TypeError
-          ? `Could not connect to the Label Lens API at ${apiBaseUrl}.`
+          ? `Could not connect to the LabelLens API at ${apiBaseUrl}.`
           : requestError.message
       );
     } finally {
@@ -163,14 +165,12 @@ export default function AccountPanel({
         allergens: saved.allergens,
         expertiseLevel: saved.expertise_level,
       });
-      setNotice(
-        "Preferences saved. Unsupported health concerns remain unevaluated."
-      );
+      setNotice("Preferences saved. Unsupported health concerns remain unevaluated.");
     } catch (requestError) {
       if (requestError.status !== 401) {
         setError(
           requestError instanceof TypeError
-            ? `Could not connect to the Label Lens API at ${apiBaseUrl}.`
+            ? `Could not connect to the LabelLens API at ${apiBaseUrl}.`
             : requestError.message
         );
       }
@@ -191,166 +191,210 @@ export default function AccountPanel({
   }
 
   return (
-    <div className="account-control">
+    <div>
       <button
         type="button"
-        className="account-trigger"
+        className={accessToken ? "btn btn--ghost btn--sm" : "btn btn--outline btn--sm"}
         aria-expanded={isOpen}
         aria-controls="account-preferences-panel"
         onClick={() => onOpenChange(!isOpen)}
       >
-        {accessToken ? "Health preferences" : "Sign in"}
+        <Icon name={accessToken ? "profile" : "login"} size={16} />
+        <span className="hide-sm">{accessToken ? "Account" : "Sign in"}</span>
       </button>
+
       {isOpen && (
-        <aside
-          className="account-popover"
-          id="account-preferences-panel"
-          aria-label={accessToken ? "Health and allergy preferences" : "Account sign in"}
-        >
-          <div className="account-popover-heading">
-            <div>
-              <p className="eyebrow">{accessToken ? "YOUR ACCOUNT" : "PERSONALIZED ANALYSIS"}</p>
-              <h2>{accessToken ? "Health preferences" : "Sign in or create an account"}</h2>
-            </div>
-            <button
-              type="button"
-              className="account-close"
-              aria-label="Close account panel"
-              onClick={() => onOpenChange(false)}
-            >
-              ×
-            </button>
-          </div>
-          {sessionExpired && (
-            <p className="legacy-api-notice" role="status">
-              Your session expired. Sign in again to access private preferences.
-            </p>
-          )}
-          {onboardingError && (
-            <p className="legacy-api-notice" role="status">
-              {onboardingError}
-            </p>
-          )}
-          {accessToken ? (
-            profile ? (
-              <form className="account-preferences-form" onSubmit={saveProfile}>
-                <label className="input-group">
-                  <span className="input-label">Profile name</span>
-                  <input
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    required
-                    maxLength={160}
-                  />
-                </label>
-                <label className="input-group">
-                  <span className="input-label">Explanation detail</span>
-                  <select
-                    value={draftExpertiseLevel}
-                    onChange={(event) =>
-                      setDraftExpertiseLevel(event.target.value)
-                    }
-                  >
-                    <option value="beginner">Beginner</option>
-                    <option value="expert">Expert</option>
-                  </select>
-                </label>
-                <HealthPreferencePicker
-                  compact
-                  healthConditions={draftHealthConditions}
-                  allergens={draftAllergens}
-                  onHealthConditionsChange={setDraftHealthConditions}
-                  onAllergensChange={setDraftAllergens}
-                />
-                <p className="muted-copy">
-                  Preferences are stored with your account and used only when
-                  you are signed in. Unsupported conditions are not medically
-                  evaluated.
+        <>
+          <div className="scrim" onClick={() => onOpenChange(false)} aria-hidden="true" />
+          <aside
+            className="sheet"
+            id="account-preferences-panel"
+            aria-label={accessToken ? "Health and allergy preferences" : "Account sign in"}
+          >
+            <div className="sheet__grip" aria-hidden="true" />
+            <div className="sheet__head">
+              <div>
+                <p className="eyebrow">
+                  {accessToken ? "Your account" : "Personalized analysis"}
                 </p>
-                <div className="account-actions">
-                  <Button type="submit" disabled={busy}>
-                    {busy ? "Saving…" : "Save preferences"}
-                  </Button>
-                  <Button
-                    type="button"
-                    className="secondary-button"
-                    onClick={signOut}
-                  >
-                    Sign out
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <p role="status">Loading your saved preferences…</p>
-            )
-          ) : (
-            <form className="account-content" onSubmit={submitAccount}>
-              <div className="account-mode-toggle" role="group" aria-label="Account action">
-                <button
-                  type="button"
-                  aria-pressed={mode === "login"}
-                  onClick={() => setMode("login")}
-                >
-                  Sign in
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={mode === "register"}
-                  onClick={() => setMode("register")}
-                >
-                  Create account
-                </button>
+                <h2 className="sheet__title">
+                  {accessToken ? "Health preferences" : "Sign in or create an account"}
+                </h2>
               </div>
-              {mode === "register" && (
-                <label className="input-group">
-                  <span className="input-label">Name</span>
-                  <input
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    required
-                    maxLength={160}
-                    autoComplete="name"
-                  />
-                </label>
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon btn--sm"
+                aria-label="Close account panel"
+                onClick={() => onOpenChange(false)}
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+
+            <div className="sheet__body">
+              {sessionExpired && (
+                <div className="panel panel--warn" role="status">
+                  <p className="small">
+                    Your session expired. Sign in again to access private preferences.
+                  </p>
+                </div>
               )}
-              <label className="input-group">
-                <span className="input-label">Email</span>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  required
-                  autoComplete="email"
-                />
-              </label>
-              <label className="input-group">
-                <span className="input-label">Password</span>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                  minLength={mode === "register" ? 12 : 1}
-                  maxLength={128}
-                  autoComplete={mode === "register" ? "new-password" : "current-password"}
-                />
-              </label>
-              <p className="muted-copy">
-                Health and allergy selections are sensitive information and are
-                saved only to your private account.
-              </p>
-              <Button type="submit" disabled={busy}>
-                {busy
-                  ? "Please wait…"
-                  : mode === "register"
-                    ? "Create account"
-                    : "Sign in"}
-              </Button>
-            </form>
-          )}
-          {notice && <p className="success-message" role="status">{notice}</p>}
-          {error && <p className="form-error" role="alert">{error}</p>}
-        </aside>
+              {onboardingError && (
+                <div className="panel panel--danger" role="status">
+                  <p className="small">{onboardingError}</p>
+                </div>
+              )}
+
+              {accessToken ? (
+                profile ? (
+                  <form className="stack" onSubmit={saveProfile}>
+                    <label className="field">
+                      <span className="field__label">Profile name</span>
+                      <input
+                        className="input"
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        required
+                        maxLength={160}
+                      />
+                    </label>
+                    <label className="field">
+                      <span className="field__label">Explanation detail</span>
+                      <select
+                        className="select"
+                        value={draftExpertiseLevel}
+                        onChange={(event) => setDraftExpertiseLevel(event.target.value)}
+                      >
+                        <option value="beginner">Beginner</option>
+                        <option value="expert">Expert</option>
+                      </select>
+                    </label>
+                    <HealthPreferencePicker
+                      compact
+                      healthConditions={draftHealthConditions}
+                      allergens={draftAllergens}
+                      onHealthConditionsChange={setDraftHealthConditions}
+                      onAllergensChange={setDraftAllergens}
+                    />
+                    <p className="xsmall faint">
+                      Preferences are stored with your account and used only when you are signed in.
+                      Unsupported conditions are not medically evaluated.
+                    </p>
+                    <div className="row">
+                      <Button type="submit" variant="primary" disabled={busy}>
+                        {busy ? (
+                          <>
+                            <Spinner />
+                            <span>Saving…</span>
+                          </>
+                        ) : (
+                          <span>Save preferences</span>
+                        )}
+                      </Button>
+                      <Button type="button" variant="outline" onClick={signOut}>
+                        Sign out
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <p className="small muted" role="status">
+                    Loading your saved preferences…
+                  </p>
+                )
+              ) : (
+                <form className="stack" onSubmit={submitAccount}>
+                  <div className="segmented" role="group" aria-label="Account action">
+                    <button
+                      type="button"
+                      className="segmented__btn"
+                      aria-pressed={mode === "login"}
+                      onClick={() => setMode("login")}
+                    >
+                      Sign in
+                    </button>
+                    <button
+                      type="button"
+                      className="segmented__btn"
+                      aria-pressed={mode === "register"}
+                      onClick={() => setMode("register")}
+                    >
+                      Create account
+                    </button>
+                  </div>
+
+                  {mode === "register" && (
+                    <label className="field">
+                      <span className="field__label">Name</span>
+                      <input
+                        className="input"
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        required
+                        maxLength={160}
+                        autoComplete="name"
+                      />
+                    </label>
+                  )}
+
+                  <label className="field">
+                    <span className="field__label">Email</span>
+                    <input
+                      className="input"
+                      type="email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      required
+                      autoComplete="email"
+                    />
+                  </label>
+
+                  <label className="field">
+                    <span className="field__label">Password</span>
+                    <input
+                      className="input"
+                      type="password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      required
+                      minLength={mode === "register" ? 12 : 1}
+                      maxLength={128}
+                      autoComplete={mode === "register" ? "new-password" : "current-password"}
+                    />
+                  </label>
+
+                  <p className="xsmall faint">
+                    Health and allergy selections are sensitive information and are saved only to
+                    your private account.
+                  </p>
+
+                  <Button type="submit" variant="primary" size="lg" block disabled={busy}>
+                    {busy ? (
+                      <>
+                        <Spinner />
+                        <span>Please wait…</span>
+                      </>
+                    ) : mode === "register" ? (
+                      "Create account"
+                    ) : (
+                      "Sign in"
+                    )}
+                  </Button>
+                </form>
+              )}
+
+              {notice && (
+                <div className="panel" role="status">
+                  <p className="small">{notice}</p>
+                </div>
+              )}
+              {error && (
+                <div className="panel panel--danger" role="alert">
+                  <p className="small">{error}</p>
+                </div>
+              )}
+            </div>
+          </aside>
+        </>
       )}
     </div>
   );

@@ -8,6 +8,8 @@ import ProductAnalysisSections from "./ProductAnalysisSections";
 import ProductQuestionAnswer from "./ProductQuestionAnswer";
 import { buildProductQuestionContext } from "./productQuestionContext";
 import { revokeInactiveImagePreviewUrls } from "../../components/imagePreviewUrls.js";
+import Icon from "../../components/ui/Icon";
+import Button from "../../components/ui/Button";
 import {
   getApiErrorMessage,
   isAcceptedImage,
@@ -23,7 +25,7 @@ import {
   toLegacyLabelPayload,
 } from "./productAnalysisUtils";
 
-const API_BASE_URL = (
+const DEFAULT_API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
 ).replace(/\/+$/, "");
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -34,13 +36,11 @@ const EMPTY_NUTRIENTS = {
   saturated_fat_g: "",
 };
 const EMPTY_ADDITIONAL_NUTRIENTS = Object.fromEntries(
-  additionalNutrientFields.map(({ name, unit }) => [
-    name,
-    { value: "", unit },
-  ])
+  additionalNutrientFields.map(({ name, unit }) => [name, { value: "", unit }])
 );
 
 export default function NutritionWorkspace({
+  apiBaseUrl = DEFAULT_API_BASE_URL,
   accessToken = "",
   onAuthExpired = () => {},
   explanationLevel = "beginner",
@@ -92,30 +92,22 @@ export default function NutritionWorkspace({
   }, [accessToken]);
 
   useEffect(() => {
-    revokeInactiveImagePreviewUrls(
-      imagePreviewUrlsRef.current,
-      previewUrl,
-      (url) => URL.revokeObjectURL(url),
+    revokeInactiveImagePreviewUrls(imagePreviewUrlsRef.current, previewUrl, (url) =>
+      URL.revokeObjectURL(url)
     );
   }, [previewUrl]);
 
   useEffect(() => {
     const ownedUrls = imagePreviewUrlsRef.current;
     return () => {
-      revokeInactiveImagePreviewUrls(
-        ownedUrls,
-        null,
-        (url) => URL.revokeObjectURL(url),
-      );
+      revokeInactiveImagePreviewUrls(ownedUrls, null, (url) => URL.revokeObjectURL(url));
     };
   }, []);
 
   useEffect(() => {
     if (!analysisResult) return;
     resultSectionRef.current?.scrollIntoView({
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "auto"
-        : "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       block: "start",
     });
   }, [analysisResult]);
@@ -153,7 +145,10 @@ export default function NutritionWorkspace({
     invalidateAnalysis();
     setConfirmedLabel(null);
 
-    if (!file) return;
+    if (!file) {
+      setImagePreview(null);
+      return;
+    }
     if (!isAcceptedImage(file)) {
       setImagePreview(null);
       setUploadError("Choose a JPEG, PNG, or WebP image.");
@@ -183,7 +178,7 @@ export default function NutritionWorkspace({
     try {
       const formData = new FormData();
       formData.append("file", selectedImage);
-      const response = await fetch(`${API_BASE_URL}/extract/label`, {
+      const response = await fetch(`${apiBaseUrl}/extract/label`, {
         method: "POST",
         body: formData,
       });
@@ -211,7 +206,7 @@ export default function NutritionWorkspace({
     } catch (error) {
       setUploadError(
         error instanceof TypeError
-          ? `Could not connect to the Label Lens API at ${API_BASE_URL}. Check that the backend is running and the API URL is correct.`
+          ? `Could not connect to the LabelLens API at ${apiBaseUrl}. Check that the backend is running and the API URL is correct.`
           : error.message
       );
     } finally {
@@ -306,9 +301,7 @@ export default function NutritionWorkspace({
 
     const valuesSnapshot = labelSnapshot ?? confirmedLabel;
     if (extraction && !valuesSnapshot) {
-      setAnalysisError(
-        "Review and confirm the extracted label details before analyzing them."
-      );
+      setAnalysisError("Review and confirm the extracted label details before analyzing them.");
       return;
     }
 
@@ -366,7 +359,7 @@ export default function NutritionWorkspace({
 
     setIsAnalyzing(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/analyze/product`, {
+      const response = await fetch(`${apiBaseUrl}/analyze/product`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -382,9 +375,11 @@ export default function NutritionWorkspace({
         responseData = await response.json();
       } catch {
         if (response.ok || !isRouteUnavailableStatus(response.status)) {
-          throw new Error(response.ok
-            ? "The backend returned an unreadable response."
-            : `The product analysis request failed (HTTP ${response.status}).`);
+          throw new Error(
+            response.ok
+              ? "The backend returned an unreadable response."
+              : `The product analysis request failed (HTTP ${response.status}).`
+          );
         }
       }
       if (response.ok) {
@@ -394,12 +389,10 @@ export default function NutritionWorkspace({
         if (analysisRequestIdRef.current === requestId) {
           const normalizedResult = normalizeProductAnalysisResponse(responseData);
           setAnalysisResult(normalizedResult);
-          setAnalysisContext(
-            buildProductQuestionContext(payload, normalizedResult)
-          );
+          setAnalysisContext(buildProductQuestionContext(payload, normalizedResult));
         }
       } else if (isRouteUnavailableStatus(response.status)) {
-        const legacyResponse = await fetch(`${API_BASE_URL}/analyze/label`, {
+        const legacyResponse = await fetch(`${apiBaseUrl}/analyze/label`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(toLegacyLabelPayload(payload)),
@@ -408,9 +401,11 @@ export default function NutritionWorkspace({
         try {
           legacyData = await legacyResponse.json();
         } catch {
-          throw new Error(legacyResponse.ok
-            ? "The backend returned an unreadable legacy analysis response."
-            : `Label analysis failed (HTTP ${legacyResponse.status}).`);
+          throw new Error(
+            legacyResponse.ok
+              ? "The backend returned an unreadable legacy analysis response."
+              : `Label analysis failed (HTTP ${legacyResponse.status}).`
+          );
         }
         if (!legacyResponse.ok) {
           throw new Error(
@@ -441,7 +436,7 @@ export default function NutritionWorkspace({
       if (analysisRequestIdRef.current === requestId) {
         setAnalysisError(
           error instanceof TypeError
-            ? `Could not connect to the Label Lens API at ${API_BASE_URL}. Check that the backend is running and the API URL is correct.`
+            ? `Could not connect to the LabelLens API at ${apiBaseUrl}. Check that the backend is running and the API URL is correct.`
             : error.message
         );
       }
@@ -496,33 +491,32 @@ export default function NutritionWorkspace({
     invalidateAnalysis();
   }
 
-  function updateExplanationLevel(event) {
-    onExplanationLevelChange(event.target.value);
-  }
-
   return (
-    <main className="nutrition-workspace">
-      <section className="analyzer-hero">
-        <p className="eyebrow">FOOD LABEL INTELLIGENCE</p>
-        <h1>Analyze Any Food Product Label</h1>
-        <p>
-          Upload a clear photo of a packaged-food label to review its
-          ingredients, nutrition facts, allergens, and label declarations.
+    <div className="stack stack--lg">
+      <section className="hero">
+        <span className="eyebrow">Food Label Intelligence</span>
+        <h1 className="hero__title">
+          Know what&apos;s inside.{" "}
+          <span className="hero__accent">Every ingredient &amp; claim.</span>
+        </h1>
+        <p className="hero__lede">
+          Upload a packaged-food label to extract and review nutrition facts, additives,
+          allergens, and FSSAI declarations — with original OCR evidence preserved.
         </p>
-        {accessToken && (healthConditions.length > 0 || allergens.length > 0) && (
-          <p className="personalization-note" role="status">
-            Your saved health and allergy preferences are used for personalized
-            warnings and explanations.
-          </p>
-        )}
+
+        <div className="row">
+          <Button type="button" variant="outline" size="sm" onClick={onShowIngredients}>
+            <Icon name="ingredients" size={16} />
+            <span>Explore ingredients &amp; sample labels</span>
+          </Button>
+          {accessToken && (healthConditions.length > 0 || allergens.length > 0) && (
+            <span className="chip chip--dot chip--brand" role="status">
+              Personalized profile active
+            </span>
+          )}
+        </div>
       </section>
-      <button
-        type="button"
-        className="ingredient-explorer-link"
-        onClick={onShowIngredients}
-      >
-        Explore ingredients and sample labels <span aria-hidden="true">→</span>
-      </button>
+
       <LabelUploadForm
         fileInputRef={fileInputRef}
         selectedImage={selectedImage}
@@ -588,36 +582,44 @@ export default function NutritionWorkspace({
       />
 
       {analysisResult && (
-        <>
-          <div className="analysis-display-toggle" role="group" aria-label="Explanation detail">
-            <span>Explanation level</span>
-            <label>
-              <input
-                type="radio"
-                name="explanation-level"
-                value="beginner"
-                checked={explanationLevel === "beginner"}
-                onChange={updateExplanationLevel}
-              />
-              Beginner
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="explanation-level"
-                value="expert"
-                checked={explanationLevel === "expert"}
-                onChange={updateExplanationLevel}
-              />
-              Expert
-            </label>
-            <p>This changes explanation detail only; it does not rescan or reanalyze the label.</p>
+        <div className="stack stack--lg">
+          <div className="card row row--between" role="group" aria-label="Explanation detail">
+            <div className="stack stack--xs">
+              <span className="strong small">Explanation level</span>
+              <span className="xsmall faint">
+                Changes explanation detail only; does not rescan or reanalyze the label.
+              </span>
+            </div>
+            <div className="segmented">
+              <button
+                type="button"
+                className="segmented__btn"
+                aria-pressed={explanationLevel === "beginner"}
+                onClick={() => onExplanationLevelChange("beginner")}
+              >
+                Beginner
+              </button>
+              <button
+                type="button"
+                className="segmented__btn"
+                aria-pressed={explanationLevel === "expert"}
+                onClick={() => onExplanationLevelChange("expert")}
+              >
+                Expert
+              </button>
+            </div>
           </div>
+
           {usedLegacyAnalysis && (
-            <p className="legacy-api-notice" role="status">
-              This backend does not yet provide the product analysis route. Showing available label nutrition results; product, additive, allergen, suitability, alternative, and limitation data not returned by the backend are marked unavailable.
-            </p>
+            <div className="panel panel--warn" role="status">
+              <p className="small">
+                This backend does not yet provide the product analysis route. Showing available
+                label nutrition results; product, additive, allergen, suitability, alternative, and
+                limitation data not returned by the backend are marked unavailable.
+              </p>
+            </div>
           )}
+
           <NutritionReport
             analysisResult={analysisResult}
             resultSectionRef={resultSectionRef}
@@ -629,15 +631,15 @@ export default function NutritionWorkspace({
           />
           {analysisContext && (
             <ProductQuestionAnswer
-              apiBaseUrl={API_BASE_URL}
+              apiBaseUrl={apiBaseUrl}
               productContext={analysisContext}
               explanationLevel={explanationLevel}
               accessToken={accessToken}
               onAuthExpired={onAuthExpired}
             />
           )}
-        </>
+        </div>
       )}
-    </main>
+    </div>
   );
 }

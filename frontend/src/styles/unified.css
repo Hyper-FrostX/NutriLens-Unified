@@ -1,0 +1,104 @@
+/* The food module owns the shared shell and theme. Label-only rules stay in its route. */
+#app [hidden] {
+  display: none !important;
+}
+
+.module-switcher {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  flex: none;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-1);
+}
+
+.module-switcher a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding-inline: clamp(0.55rem, 2vw, 1.1rem);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-weight: 650;
+  font-size: var(--step--1);
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+
+.module-switcher a:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.module-switcher a[aria-current="page"] {
+  color: var(--brand-ink);
+  background: var(--brand);
+}
+
+.module-theme {
+  display: none;
+}
+
+.label-nav .navlink {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+}
+
+.label-nav .navlink:not([aria-current]), .label-mobile .tab {
+  border: 0;
+  background: transparent;
+}
+
+.label-mobile:empty {
+  display: none;
+}
+
+#label-account .account-wrap {
+  position: relative;
+}
+
+@media (max-width: 1023px) {
+  .module-theme {
+    display: contents;
+  }
+}
+
+@media (max-width: 680px) {
+  .topbar--unified {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-3xs) var(--space-xs);
+  }
+
+  .topbar--unified .topbar__brand span {
+    display: inline;
+  }
+
+  .topbar--unified .module-switcher {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .topbar--unified .topbar__spacer, .topbar--unified .topbar__title {
+    display: none;
+  }
+
+  .topbar--unified .topbar__actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+.module-actions {
+  display: contents;
+}
+
+#app[data-module="label"] [data-food-ui],
+#app[data-module="food"] [data-label-ui] {
+  display: none !important;
+}

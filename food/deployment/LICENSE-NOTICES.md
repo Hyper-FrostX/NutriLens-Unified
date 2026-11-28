@@ -1,0 +1,13 @@
+# NutriAI release and asset notices
+
+These archives are prepared for the private project review. Public release needs the project rightsholders to select a compatible license and approve the distribution. The current repository does not declare a project-wide license.
+
+| Component | Provenance and distribution status |
+|---|---|
+| MobileNetV3-Large classifier checkpoints | NutriAI fine-tunes TorchVision ImageNet-initialized weights. Training used pinned [SOHL enhanced Indian food](https://huggingface.co/datasets/SohlHealth/enhanced-indian-food-classification/tree/f2dd4e889747daaa49d95f74beb9b94b75a77161) data marked CC BY 4.0 and the [Bharat Raghunathan source](https://huggingface.co/datasets/bharat-raghunathan/indian-foods-dataset/tree/ef509a8b4bfd46b76530ad329f81586faf904aad) marked CC0. Review upstream weight terms and underlying image rights before public weight distribution. |
+| Generic YOLOv8n and fine-tuned single-class YOLOv8n | [Ultralytics licensing terms](https://www.ultralytics.com/license) apply. Choose a compliant distribution path with the project owners before publishing. The [SOHL detection data card](https://huggingface.co/datasets/SohlHealth/sohl-multidish-yolo-dataset/tree/ef83f6636e5d9e0593aeaecae49ef05ef418693a) declares MIT. Independent source-image clearance remains open. |
+| Nutrition | Existing offline composition entries are preserved. New reference estimates retain attribution to [Katori](https://getkatori.com/data) (CC BY 4.0), [Indian Nutrient Databank](https://www.anuvaad.org.in/indian-nutrient-databank/), [Sainsbury’s](https://sainsburys.co.uk/groceries/product/sainsburys-discovery-300g-dum-aloo-potatoes-taste-the-difference), [Arvind Dairy](https://arvinddairy.com/ghewar-sweet/), and [Katraj Dairy](https://katrajdairy.com/shop/all-products/best-sellers/modak/). The release includes selected numerical facts and citations. The source workbook, product copy and photos are excluded. |
+| Optional model components | MiDaS and CalorieCLIP remain available in development. The portable profile uses the existing shape-based depth and composition-table paths. Optional checkpoints and caches are excluded from the archives. |
+| Benchmark images | Private fixtures only with source metadata. Excluded from the source and model ZIPs. |
+
+The source archive excludes the original presentation template, editor settings, databases, meal uploads, model weights, and training datasets. Python dependencies are fetched during setup and keep their upstream terms. See [training provenance](../TRAINING_LOG.md) for the classifier and detector data revisions.

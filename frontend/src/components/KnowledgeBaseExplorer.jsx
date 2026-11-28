@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Spinner from "./ui/Spinner";
 import Icon from "./ui/Icon";
+import Button from "./ui/Button";
 
 export default function KnowledgeBaseExplorer({ apiBaseUrl }) {
   const [additives, setAdditives] = useState([]);
@@ -43,147 +44,148 @@ export default function KnowledgeBaseExplorer({ apiBaseUrl }) {
   }, [apiBaseUrl, filterLevel, searchQuery]);
 
   return (
-    <div className="knowledge-base-container">
-      <div className="kb-header-card">
-        <div className="card-heading">
+    <div className="stack stack--lg anim-rise">
+      <div className="card card--pad-lg stack">
+        <div className="card__head">
           <div>
-            <p className="step-label">CURATED ENCYCLOPEDIA</p>
-            <h2>Food Additive & Ingredient Knowledge Base</h2>
+            <p className="eyebrow">Curated encyclopedia</p>
+            <h2 style={{ fontSize: "var(--step-2)" }}>
+              Food Additive &amp; Ingredient Knowledge Base
+            </h2>
           </div>
-          <span className="optional-label">{additives.length} Entries</span>
+          <span className="chip chip--brand num">{additives.length} Entries</span>
         </div>
-        <p className="kb-intro-text">
-          Browse catalog matches with explicit source-verification status. Unverified legacy
-          claims are withheld; verified regulatory or scientific facts are jurisdiction- and
+
+        <p className="small muted">
+          Browse catalog matches with explicit source-verification status. Unverified legacy claims
+          are withheld; verified regulatory or scientific facts are jurisdiction- and
           context-specific and do not determine product exposure or safety.
         </p>
 
-        {/* Filter & Search Bar */}
-        <div className="kb-controls">
-          <div className="kb-filter-pills">
+        <div className="row row--between">
+          <div className="row" role="group" aria-label="Filter by verification status">
             <button
               type="button"
-              className={`filter-pill ${filterLevel === "all" ? "active" : ""}`}
+              className="chip chip--select"
+              aria-pressed={filterLevel === "all"}
               onClick={() => setFilterLevel("all")}
             >
               All Additives
             </button>
             <button
               type="button"
-              className={`filter-pill filter-review-required ${
-                filterLevel === "review_required" ? "active" : ""
-              }`}
+              className="chip chip--select"
+              aria-pressed={filterLevel === "review_required"}
               onClick={() => setFilterLevel("review_required")}
             >
               Review Required
             </button>
             <button
               type="button"
-              className={`filter-pill filter-informational ${
-                filterLevel === "informational" ? "active" : ""
-              }`}
+              className="chip chip--select"
+              aria-pressed={filterLevel === "informational"}
               onClick={() => setFilterLevel("informational")}
             >
               Verified Information
             </button>
           </div>
 
-          <div className="kb-search-box">
+          <div className="row row--tight grow" style={{ maxWidth: 420 }}>
             <input
               type="text"
-              placeholder="Search by name, E-number, or purpose (e.g. E171, sweetener, titanium)..."
+              className="input"
+              placeholder="Search name, E-number, or purpose (e.g. E171)..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Search food additives knowledge base"
             />
             {searchQuery && (
-              <button
+              <Button
                 type="button"
-                className="search-clear-btn"
+                variant="ghost"
+                size="sm"
                 onClick={() => setSearchQuery("")}
                 aria-label="Clear search"
               >
                 <Icon name="close" size={14} />
-              </button>
+              </Button>
             )}
           </div>
         </div>
       </div>
 
       {error && (
-        <div className="form-error kb-error" role="alert">
-          <span aria-hidden="true">!</span>
-          {error}
+        <div className="panel panel--danger" role="alert">
+          <p className="small">{error}</p>
         </div>
       )}
 
       {isLoading ? (
-        <div className="kb-loading">
+        <div className="empty">
           <Spinner />
-          <p>Loading curated knowledge base…</p>
+          <p className="small muted">Loading curated knowledge base…</p>
         </div>
       ) : additives.length === 0 ? (
-        <div className="kb-empty">
-          <p>No additives match your current filters or search query.</p>
-          <button
+        <div className="empty">
+          <div className="empty__icon">
+            <Icon name="book" size={26} />
+          </div>
+          <p className="empty__title">No additives match your search</p>
+          <p className="empty__text">No additives match your current filters or search query.</p>
+          <Button
             type="button"
-            className="filter-pill active"
+            variant="outline"
             onClick={() => {
               setFilterLevel("all");
               setSearchQuery("");
             }}
           >
             Reset Filters
-          </button>
+          </Button>
         </div>
       ) : (
-        <div className="kb-grid">
+        <div className="kb-grid stagger">
           {additives.map((item) => {
-            const levelClass =
-              item.verification_status === "REVIEW_REQUIRED"
-                ? "level-review-required"
-                : "level-informational";
-            const levelText =
-              item.verification_status === "REVIEW_REQUIRED"
-                ? "Review required"
-                : item.verification_status === "PROVISIONAL"
+            const isReview = item.verification_status === "REVIEW_REQUIRED";
+            const levelText = isReview
+              ? "Review required"
+              : item.verification_status === "PROVISIONAL"
                 ? "Provisional"
                 : "Verified facts";
 
             return (
-              <article className={`kb-card ${levelClass}`} key={item.id}>
-                <div className="kb-card-top">
-                  <div>
-                    <h3 className="kb-card-title">{item.name}</h3>
-                    {item.e_number && <span className="e-number-pill">{item.e_number}</span>}
+              <article className="card stack stack--sm" key={item.id}>
+                <div className="card__head">
+                  <div className="row row--tight">
+                    <h3 className="card__title">{item.name}</h3>
+                    {item.e_number && <span className="chip">{item.e_number}</span>}
                   </div>
-                  <span className={`concern-badge ${levelClass}`}>{levelText}</span>
-                </div>
-
-                <div className="kb-card-section">
-                  <span className="kb-section-label">Functional Purpose:</span>
-                  <p className="kb-section-content">{item.purpose}</p>
-                </div>
-
-                <div className="kb-card-section">
-                  <span className="kb-section-label">Evidence and limitations:</span>
-                  <p className="kb-section-content evidence-summary">{item.concern_summary}</p>
-                </div>
-
-                <div className="kb-card-section">
-                  <span className="kb-section-label">Regulatory Reference:</span>
-                  <p className="kb-section-content regulatory-val">{item.regulatory_status}</p>
-                </div>
-
-                <div className="kb-recommendation-box">
-                  <span className="tip-icon">
-                    <Icon name="sparkle" size={16} />
+                  <span className={`chip ${isReview ? "chip--warn" : "chip--brand"}`}>
+                    {levelText}
                   </span>
-                  <p>{item.recommendation}</p>
                 </div>
 
-                <div className="kb-card-footer">
-                  <span>Source: {item.evidence_source}</span>
+                <div className="stack stack--xs small muted">
+                  <div>
+                    <span className="eyebrow">Functional purpose</span>
+                    <p>{item.purpose}</p>
+                  </div>
+                  <div>
+                    <span className="eyebrow">Evidence &amp; limitations</span>
+                    <p>{item.concern_summary}</p>
+                  </div>
+                  <div>
+                    <span className="eyebrow">Regulatory reference</span>
+                    <p>{item.regulatory_status}</p>
+                  </div>
+                </div>
+
+                <div className="panel panel--info">
+                  <p className="xsmall muted">{item.recommendation}</p>
+                </div>
+
+                <div className="xsmall faint" style={{ marginTop: "auto" }}>
+                  Source: {item.evidence_source}
                 </div>
               </article>
             );

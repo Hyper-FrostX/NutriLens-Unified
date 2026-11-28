@@ -73,7 +73,7 @@ export async function requestProductAnswer({
   } catch (requestError) {
     if (requestError instanceof TypeError) {
       throw new Error(
-        `Could not connect to the Label Lens API at ${apiBaseUrl}. Check that the backend is running and the API URL is correct.`
+        `Could not connect to the LabelLens API at ${apiBaseUrl}. Check that the backend is running and the API URL is correct.`
       );
     }
     throw requestError;

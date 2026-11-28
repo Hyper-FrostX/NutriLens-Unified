@@ -1,6 +1,7 @@
 import { splitIngredientsText } from "../../utils/ingredients";
 import Button from "../../components/ui/Button";
 import Icon from "../../components/ui/Icon";
+import Spinner from "../../components/ui/Spinner";
 import { additionalNutrientFields, nutrientFields } from "./nutritionUtils";
 
 export default function LabelReviewForm({
@@ -46,227 +47,227 @@ export default function LabelReviewForm({
     value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
   return (
-    <section className="review-section" aria-labelledby="review-title">
-      <div className="section-heading">
+    <section className="stack anim-rise" aria-labelledby="review-title">
+      <div className="section__head">
         <div>
-          <p className="step-label">STEP 2 · REVIEW</p>
+          <p className="eyebrow">Step 2 · Review</p>
           <h2 id="review-title">Review extracted details</h2>
-          <p>Correct anything that doesn’t match the package.</p>
+          <p className="small muted">Correct anything that doesn’t match the package.</p>
         </div>
-        <span className={`review-status ${isConfirmed ? "confirmed" : ""}`}>
-          {isConfirmed ? <Icon name="check" size={14} /> : <span aria-hidden="true">!</span>}
+        <span className={`chip chip--dot ${isConfirmed ? "chip--brand" : "chip--warn"}`}>
           {isConfirmed ? "Confirmed" : "Needs review"}
         </span>
       </div>
 
-      <form className="review-card" onSubmit={onConfirm}>
-        {previewUrl && (
-          <figure className="review-image-preview">
-            <img src={previewUrl} alt="Original uploaded food label" />
-            <figcaption>Original uploaded image · unchanged by OCR preprocessing</figcaption>
-          </figure>
-        )}
-        <div className="review-grid">
-          <label className="review-field">
-            <span>Product name</span>
-            <input
-              type="text"
-              value={review.productName}
-              placeholder="Not found on label"
-              onChange={(event) =>
-                onUpdateReview("productName", event.target.value)
-              }
-            />
-            <small>
-              Original OCR: {formatOriginal(review.originalValues.productName)} · Final value is the editable text above.
-              {" "}{confidenceLabel(confidenceFor("product_name"))}.
-            </small>
-          </label>
+      <form className="card card--pad-lg stack" onSubmit={onConfirm}>
+        <div className={previewUrl ? "split" : "stack"}>
+          {previewUrl && (
+            <figure className="preview split__sticky">
+              <img src={previewUrl} alt="Original uploaded food label" />
+              <figcaption className="xsmall faint" style={{ padding: "0.5rem 0.75rem" }}>
+                Original uploaded image · unchanged by OCR preprocessing
+              </figcaption>
+            </figure>
+          )}
 
-          <label className="review-field">
-            <span>Serving size</span>
-            <input
-              type="text"
-              value={review.servingSize}
-              placeholder="Not found on label"
-              onChange={(event) =>
-                onUpdateReview("servingSize", event.target.value)
-              }
-            />
-            <small>
-              Original OCR: {formatOriginal(review.originalValues.servingSize)} · Final value is the editable text above.
-              {" "}{confidenceLabel(confidenceFor("serving_size_text"))}.
-            </small>
-          </label>
-
-          <label className="review-field">
-            <span>Nutrition values are listed</span>
-            <select
-              value={review.basis}
-              onChange={(event) => onUpdateReview("basis", event.target.value)}
-            >
-              <option value="">Not established — choose basis</option>
-              <option value="per_serving">Per serving</option>
-              <option value="per_100g">Per 100 g</option>
-              <option value="per_100ml">Per 100 ml</option>
-            </select>
-            <small>
-              {review.basis
-                ? `Original OCR: ${formatOriginal(review.originalValues.basis)} · verify the final selection`
-                : "The label basis could not be established"}
-            </small>
-          </label>
-
-          {nutrientFields.map((field) => (
-            <label className="review-field" key={field.name}>
-              <span>{field.label}</span>
-              <span className="review-input-wrap">
+          <div className="stack">
+            <div className="review-grid">
+              <label className="field">
+                <span className="field__label">Product name</span>
                 <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  inputMode="decimal"
-                  value={review.nutrients[field.name]}
+                  className="input"
+                  type="text"
+                  value={review.productName}
+                  placeholder="Not found on label"
+                  onChange={(event) => onUpdateReview("productName", event.target.value)}
+                />
+                <span className="field__hint">
+                  Original OCR: {formatOriginal(review.originalValues.productName)} ·{" "}
+                  {confidenceLabel(confidenceFor("product_name"))}.
+                </span>
+              </label>
+
+              <label className="field">
+                <span className="field__label">Serving size</span>
+                <input
+                  className="input"
+                  type="text"
+                  value={review.servingSize}
+                  placeholder="Not found on label"
+                  onChange={(event) => onUpdateReview("servingSize", event.target.value)}
+                />
+                <span className="field__hint">
+                  Original OCR: {formatOriginal(review.originalValues.servingSize)} ·{" "}
+                  {confidenceLabel(confidenceFor("serving_size_text"))}.
+                </span>
+              </label>
+
+              <label className="field review-field-wide">
+                <span className="field__label">Nutrition values are listed</span>
+                <select
+                  className="select"
+                  value={review.basis}
+                  onChange={(event) => onUpdateReview("basis", event.target.value)}
+                >
+                  <option value="">Not established — choose basis</option>
+                  <option value="per_serving">Per serving</option>
+                  <option value="per_100g">Per 100 g</option>
+                  <option value="per_100ml">Per 100 ml</option>
+                </select>
+                <span className="field__hint">
+                  {review.basis
+                    ? `Original OCR: ${formatOriginal(review.originalValues.basis)} · verify the final selection`
+                    : "The label basis could not be established"}
+                </span>
+              </label>
+
+              {nutrientFields.map((field) => (
+                <label className="field" key={field.name}>
+                  <span className="field__label">{field.label}</span>
+                  <span className="input-addon">
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      inputMode="decimal"
+                      value={review.nutrients[field.name]}
+                      placeholder="Not found"
+                      onChange={(event) => onUpdateNutrient(field.name, event.target.value)}
+                      aria-label={`${field.label} in ${field.unit}`}
+                    />
+                    <span className="input-addon__unit">{field.unit}</span>
+                  </span>
+                  <span className="field__hint">
+                    Original OCR: {formatOriginal(review.originalValues.nutrients[field.name])}
+                    {confidenceFor(`nutrients.${field.name}`) &&
+                      ` · ${confidenceLabel(confidenceFor(`nutrients.${field.name}`))}`}
+                  </span>
+                </label>
+              ))}
+
+              {additionalNutrientFields
+                .filter((field) => review.additionalNutrients[field.name]?.value !== "")
+                .map((field) => (
+                  <label className="field" key={field.name}>
+                    <span className="field__label">{field.label}</span>
+                    <span className="input-addon">
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        inputMode="decimal"
+                        value={review.additionalNutrients[field.name].value}
+                        onChange={(event) =>
+                          onUpdateAdditionalNutrient(field.name, event.target.value)
+                        }
+                        aria-label={`${field.label} in ${review.additionalNutrients[field.name].unit}`}
+                      />
+                      <span className="input-addon__unit">
+                        {review.additionalNutrients[field.name].unit}
+                      </span>
+                    </span>
+                    <span className="field__hint">
+                      Original OCR: {formatOriginal(review.originalValues.nutrients[field.name])} ·
+                      not used in the existing health score.
+                    </span>
+                  </label>
+                ))}
+
+              <label className="field review-field-wide">
+                <span className="field__label">Ingredients text</span>
+                <textarea
+                  className="textarea"
+                  rows="4"
+                  value={review.ingredientsText}
+                  placeholder="Ingredients not found"
+                  onChange={(event) => onUpdateReview("ingredientsText", event.target.value)}
+                />
+                <span className="field__hint">
+                  Original OCR: {formatOriginal(review.originalValues.ingredientsText)} ·{" "}
+                  {confidenceLabel(confidenceFor("ingredients_text"))}.
+                </span>
+              </label>
+
+              <label className="field review-field-wide">
+                <span className="field__label">Precautionary “may contain” text</span>
+                <textarea
+                  className="textarea"
+                  rows="2"
+                  value={review.mayContainText}
+                  placeholder="Not found"
+                  onChange={(event) => onUpdateReview("mayContainText", event.target.value)}
+                />
+                <span className="field__hint">
+                  Enter only a separate precautionary declaration if present. Original OCR:{" "}
+                  {formatOriginal(review.originalValues.mayContainText)}.
+                </span>
+              </label>
+
+              <label className="field review-field-wide">
+                <span className="field__label">Declared allergen text</span>
+                <textarea
+                  className="textarea"
+                  rows="2"
+                  value={review.declaredAllergenText}
                   placeholder="Not found"
                   onChange={(event) =>
-                    onUpdateNutrient(field.name, event.target.value)
+                    onUpdateReview("declaredAllergenText", event.target.value)
                   }
-                  aria-label={`${field.label} in ${field.unit}`}
                 />
-                <span>{field.unit}</span>
-              </span>
-              <small>
-                Original OCR: {formatOriginal(review.originalValues.nutrients[field.name])} · Final value is the editable number above.
-                {confidenceFor(`nutrients.${field.name}`) && (
-                  <> {confidenceLabel(confidenceFor(`nutrients.${field.name}`))}.</>
-                )}
-              </small>
-            </label>
-          ))}
-
-          {additionalNutrientFields
-            .filter((field) => review.additionalNutrients[field.name]?.value !== "")
-            .map((field) => (
-              <label className="review-field" key={field.name}>
-                <span>{field.label}</span>
-                <span className="review-input-wrap">
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    inputMode="decimal"
-                    value={review.additionalNutrients[field.name].value}
-                    onChange={(event) =>
-                      onUpdateAdditionalNutrient(field.name, event.target.value)
-                    }
-                    aria-label={`${field.label} in ${review.additionalNutrients[field.name].unit}`}
-                  />
-                  <span>{review.additionalNutrients[field.name].unit}</span>
+                <span className="field__hint">
+                  Keep declared allergen text separate from precautionary “may contain” text.
+                  Original OCR: {formatOriginal(review.originalValues.declaredAllergenText)}.
                 </span>
-                <small>
-                  Original OCR: {formatOriginal(review.originalValues.nutrients[field.name])} · Final value is editable; not used in the existing health score.
-                  {confidenceFor(`nutrients.${field.name}`) && (
-                    <> {confidenceLabel(confidenceFor(`nutrients.${field.name}`))}.</>
-                  )}
-                </small>
               </label>
-            ))}
-
-          <label className="review-field review-field-wide">
-            <span>Ingredients text</span>
-            <textarea
-              rows="4"
-              value={review.ingredientsText}
-              placeholder="Ingredients not found"
-              onChange={(event) =>
-                onUpdateReview("ingredientsText", event.target.value)
-              }
-            />
-            <small>
-              Original OCR: {formatOriginal(review.originalValues.ingredientsText)} · Final value is the editable text above.
-              {" "}{confidenceLabel(confidenceFor("ingredients_text"))}.
-            </small>
-          </label>
-
-          <label className="review-field review-field-wide">
-            <span>Precautionary “may contain” text</span>
-            <textarea
-              rows="2"
-              value={review.mayContainText}
-              placeholder="Not found"
-              onChange={(event) =>
-                onUpdateReview("mayContainText", event.target.value)
-              }
-            />
-            <small>
-              Enter only a separate precautionary declaration if present;
-              extracted text needs verification. Original OCR: {formatOriginal(review.originalValues.mayContainText)}.
-            </small>
-          </label>
-
-          <label className="review-field review-field-wide">
-            <span>Declared allergen text</span>
-            <textarea
-              rows="2"
-              value={review.declaredAllergenText}
-              placeholder="Not found"
-              onChange={(event) =>
-                onUpdateReview("declaredAllergenText", event.target.value)
-              }
-            />
-            <small>
-              Keep declared allergen text separate from precautionary
-              “may contain” text. Original OCR: {formatOriginal(review.originalValues.declaredAllergenText)}.
-            </small>
-          </label>
+            </div>
+          </div>
         </div>
 
-        <div className="ingredients-list">
-          <span className="input-label">Recognized ingredient items</span>
+        <div className="stack stack--xs">
+          <span className="field__label">Recognized ingredient items</span>
           {ingredients.length > 0 ? (
             <div className="ingredient-chips">
               {ingredients.map((ingredient, index) => (
-                <span className="ingredient-chip" key={`${ingredient}-${index}`}>
+                <span className="chip chip--brand" key={`${ingredient}-${index}`}>
                   {ingredient}
                 </span>
               ))}
             </div>
           ) : (
-            <p className="muted-copy">No reliably separated items found.</p>
+            <p className="small muted">No reliably separated items found.</p>
           )}
         </div>
 
         {review.visionCandidates && (
-          <fieldset className="review-other-fields">
-            <legend>Separate Gemini Vision candidates · review only</legend>
-            <p>
-              These image-model suggestions do not replace OCR values or enter
-              the analysis unless you manually confirm them in the fields above.
+          <fieldset className="panel panel--info stack stack--xs">
+            <legend className="strong small">
+              Separate Gemini Vision candidates · review only
+            </legend>
+            <p className="small muted">
+              These image-model suggestions do not replace OCR values or enter the analysis unless
+              you manually confirm them in the fields above.
             </p>
-            <dl className="product-analysis-data">
+            <dl className="kv">
               <div>
-                <dt>Product name</dt>
-                <dd>{formatOriginal(review.visionCandidates.product_name)}</dd>
+                <dt className="kv__k">Product name</dt>
+                <dd className="kv__v">{formatOriginal(review.visionCandidates.product_name)}</dd>
               </div>
               <div>
-                <dt>Nutrition basis and serving size</dt>
-                <dd>
-                  {formatOriginal(review.visionCandidates.basis)}
-                  {" · "}
+                <dt className="kv__k">Nutrition basis &amp; serving size</dt>
+                <dd className="kv__v">
+                  {formatOriginal(review.visionCandidates.basis)} ·{" "}
                   {formatOriginal(review.visionCandidates.serving_size_text)}
                 </dd>
               </div>
-              {Object.entries(review.visionCandidates.nutrients ?? {}).map(
-                ([name, value]) => (
-                  <div key={name}>
-                    <dt>{fieldLabel(name)}</dt>
-                    <dd>{formatOriginal(value)}</dd>
-                  </div>
-                )
-              )}
+              {Object.entries(review.visionCandidates.nutrients ?? {}).map(([name, value]) => (
+                <div key={name}>
+                  <dt className="kv__k">{fieldLabel(name)}</dt>
+                  <dd className="kv__v">{formatOriginal(value)}</dd>
+                </div>
+              ))}
               <div>
-                <dt>Ingredients</dt>
-                <dd>
+                <dt className="kv__k">Ingredients</dt>
+                <dd className="kv__v">
                   {formatOriginal(
                     review.visionCandidates.ingredients_text ??
                       review.visionCandidates.ingredients?.join(", ")
@@ -275,51 +276,70 @@ export default function LabelReviewForm({
               </div>
               {review.visionCandidates.model_used && (
                 <div>
-                  <dt>Model</dt>
-                  <dd>{review.visionCandidates.model_used}</dd>
+                  <dt className="kv__k">Model</dt>
+                  <dd className="kv__v">{review.visionCandidates.model_used}</dd>
                 </div>
               )}
             </dl>
-            <p role="status">Gemini Vision candidate requires manual review.</p>
+            <p className="xsmall faint" role="status">
+              Gemini Vision candidate requires manual review.
+            </p>
           </fieldset>
         )}
 
         {Object.keys(review.otherFields ?? {}).length > 0 && (
-          <fieldset className="review-other-fields">
-            <legend>Other detected label fields</legend>
-            <p>These are original OCR suggestions. Confirm or correct each value before submitting.</p>
-            {Object.entries(review.otherFields).map(([name, value]) => (
-              <label className="review-field" key={name}>
-                <span>{fieldLabel(name)}</span>
-                <input
-                  type="text"
-                  value={value}
-                  onChange={(event) => onUpdateOtherField(name, event.target.value)}
-                />
-                <small>
-                  Original OCR: {formatOriginal(review.originalOtherFields?.[name])}.
-                  {" "}Final value for analysis · original OCR evidence remains in the report.
-                </small>
-              </label>
-            ))}
+          <fieldset className="card stack stack--sm" style={{ background: "var(--surface-2)" }}>
+            <legend className="strong small">Other detected label fields</legend>
+            <p className="small muted">
+              These are original OCR suggestions. Confirm or correct each value before submitting.
+            </p>
+            <div className="review-grid">
+              {Object.entries(review.otherFields).map(([name, value]) => (
+                <label className="field" key={name}>
+                  <span className="field__label">{fieldLabel(name)}</span>
+                  <input
+                    className="input"
+                    type="text"
+                    value={value}
+                    onChange={(event) => onUpdateOtherField(name, event.target.value)}
+                  />
+                  <span className="field__hint">
+                    Original OCR: {formatOriginal(review.originalOtherFields?.[name])}.
+                  </span>
+                </label>
+              ))}
+            </div>
           </fieldset>
         )}
 
-        <section className="review-symbol-section" aria-labelledby="symbol-review-title">
-          <h3 id="symbol-review-title">Vegetarian / non-vegetarian symbol review</h3>
-          <p>Visual color-and-shape matches are heuristic suggestions, not symbol verification. Inspect the original image.</p>
-          {["vegetarian", "non_vegetarian"].map((kind) => {
-            const symbol = review.symbolDetection?.[kind];
-            return (
-              <p key={kind}>
-                {fieldLabel(kind)} symbol: {symbol?.status ?? "NOT_DETECTED"}
-                {symbol?.region && ` · image region ${symbol.region.x}, ${symbol.region.y}, ${symbol.region.width} × ${symbol.region.height}`}
-              </p>
-            );
-          })}
-          <label className="review-field">
-            <span>My visual review</span>
+        <section
+          className="card stack stack--xs"
+          style={{ background: "var(--surface-2)" }}
+          aria-labelledby="symbol-review-title"
+        >
+          <h3 id="symbol-review-title" className="card__title">
+            Vegetarian / non-vegetarian symbol review
+          </h3>
+          <p className="small muted">
+            Visual color-and-shape matches are heuristic suggestions, not symbol verification.
+            Inspect the original image.
+          </p>
+          <div className="row">
+            {["vegetarian", "non_vegetarian"].map((kind) => {
+              const symbol = review.symbolDetection?.[kind];
+              return (
+                <span className="chip" key={kind}>
+                  {fieldLabel(kind)}: {symbol?.status ?? "NOT_DETECTED"}
+                  {symbol?.region &&
+                    ` (${symbol.region.x}, ${symbol.region.y}, ${symbol.region.width}×${symbol.region.height})`}
+                </span>
+              );
+            })}
+          </div>
+          <label className="field">
+            <span className="field__label">My visual review</span>
             <select
+              className="select"
               value={review.symbolReview}
               onChange={(event) => onUpdateSymbolReview(event.target.value)}
             >
@@ -332,87 +352,102 @@ export default function LabelReviewForm({
           </label>
         </section>
 
-        <details className="review-extraction-details">
+        <details className="disclosure">
           <summary>Structured OCR fields and confidence by label section</summary>
-          {Object.entries(groupedFields).map(([type, fields]) => (
-            <section key={type}>
-              <h4>{fieldLabel(type)}</h4>
-              <ul>
-                {fields.map((field) => (
-                  <li key={field.field_name}>
-                    <strong>{fieldLabel(field.field_name)}:</strong>{" "}
-                    {field.extracted_value == null
-                      ? "Not detected"
-                      : typeof field.extracted_value === "string"
-                        ? field.extracted_value
-                        : JSON.stringify(field.extracted_value)}
-                    {" — "}{confidenceLabel(field)}
-                    {field.processing_method && ` · ${field.processing_method}`}
-                    {field.review_status && ` · ${field.review_status}`}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          {review.regions.length > 0 && (
-            <section>
-              <h4>Detected source regions (EXIF-oriented original pixels)</h4>
-              <ul>
-                {review.regions.map((region, index) => (
-                  <li key={`${region.region_type}-${index}`}>
-                    <strong>{fieldLabel(region.region_type)}</strong>
-                    {region.source_coordinates && (
-                      <> · {region.source_coordinates.x}, {region.source_coordinates.y}, {region.source_coordinates.width} × {region.source_coordinates.height}</>
-                    )}
-                    <pre>{region.extracted_text || "No text extracted from this region."}</pre>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <div className="stack stack--sm">
+            {Object.entries(groupedFields).map(([type, fields]) => (
+              <section key={type} className="stack stack--xs">
+                <h4 className="eyebrow">{fieldLabel(type)}</h4>
+                <ul className="stack stack--xs small muted">
+                  {fields.map((field) => (
+                    <li key={field.field_name}>
+                      <strong style={{ color: "var(--text)" }}>
+                        {fieldLabel(field.field_name)}:
+                      </strong>{" "}
+                      {field.extracted_value == null
+                        ? "Not detected"
+                        : typeof field.extracted_value === "string"
+                          ? field.extracted_value
+                          : JSON.stringify(field.extracted_value)}
+                      {" — "}
+                      {confidenceLabel(field)}
+                      {field.processing_method && ` · ${field.processing_method}`}
+                      {field.review_status && ` · ${field.review_status}`}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+            {review.regions.length > 0 && (
+              <section className="stack stack--xs">
+                <h4 className="eyebrow">Detected source regions (EXIF-oriented original pixels)</h4>
+                <ul className="stack stack--xs small">
+                  {review.regions.map((region, index) => (
+                    <li key={`${region.region_type}-${index}`}>
+                      <strong>{fieldLabel(region.region_type)}</strong>
+                      {region.source_coordinates && (
+                        <>
+                          {" "}
+                          · {region.source_coordinates.x}, {region.source_coordinates.y},{" "}
+                          {region.source_coordinates.width} × {region.source_coordinates.height}
+                        </>
+                      )}
+                      <pre className="evidence-pre" style={{ marginTop: "0.35rem" }}>
+                        {region.extracted_text || "No text extracted from this region."}
+                      </pre>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
         </details>
 
-        <div className="review-required">
-          <strong>Fields requiring review</strong>
-          <span>
+        <div className="panel panel--warn row row--between">
+          <strong className="small">Fields requiring review</strong>
+          <span className="small muted">
             {review.reviewRequiredFields.length
               ? review.reviewRequiredFields.join(", ")
               : "None reported"}
           </span>
         </div>
 
-        <Button
-          className="confirm-button"
-          type="submit"
-          disabled={isAnalyzing}
-        >
-          {isAnalyzing
-            ? "Analyzing label…"
-            : analysisError
-              ? "Retry analysis"
-              : "Confirm reviewed values"}
-          {!isAnalyzing && <span aria-hidden="true">→</span>}
+        <Button type="submit" variant="primary" size="lg" block disabled={isAnalyzing}>
+          {isAnalyzing ? (
+            <>
+              <Spinner />
+              <span>Analyzing label…</span>
+            </>
+          ) : (
+            <>
+              <Icon name="check" size={18} />
+              <span>{analysisError ? "Retry analysis" : "Confirm reviewed values"}</span>
+            </>
+          )}
         </Button>
+
         {isConfirmed && (
-          <p className="success-message" role="status">
-            {isAnalyzing
-              ? "Review confirmed. Analyzing the reviewed values…"
-              : analysisError
-                ? "Review confirmed. Analysis failed; use the button above to retry."
-                : "Review confirmed and analysis is complete."}
-          </p>
+          <div className="panel" role="status">
+            <p className="small">
+              {isAnalyzing
+                ? "Review confirmed. Analyzing the reviewed values…"
+                : analysisError
+                  ? "Review confirmed. Analysis failed; use the button above to retry."
+                  : "Review confirmed and analysis is complete."}
+            </p>
+          </div>
         )}
+
         {analysisError && (
-          <p className="form-error" role="alert">
-            <span aria-hidden="true">!</span>
-            {analysisError}
-          </p>
+          <div className="panel panel--danger" role="alert">
+            <p className="small">{analysisError}</p>
+          </div>
         )}
       </form>
 
-      <details className="ocr-details">
+      <details className="disclosure">
         <summary>Show original OCR text for verification</summary>
-        <pre>{review.ocrText || "No OCR text was returned."}</pre>
+        <pre className="evidence-pre">{review.ocrText || "No OCR text was returned."}</pre>
       </details>
     </section>
   );

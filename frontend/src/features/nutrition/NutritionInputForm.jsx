@@ -1,8 +1,7 @@
-import {
-  additionalNutrientFields,
-  nutrientFields,
-} from "./nutritionUtils";
+import { additionalNutrientFields, nutrientFields } from "./nutritionUtils";
 import Button from "../../components/ui/Button";
+import Icon from "../../components/ui/Icon";
+import Spinner from "../../components/ui/Spinner";
 
 export default function NutritionInputForm({
   isConfirmed,
@@ -31,53 +30,56 @@ export default function NutritionInputForm({
   onAdditionalNutrientChange,
 }) {
   return (
-    <section className="manual-analysis" aria-label="Nutrition analysis">
-      <div className="section-heading">
+    <section className="stack" aria-label="Nutrition analysis">
+      <div className="section__head">
         <div>
-          <p className="step-label">
-            {isConfirmed ? "STEP 3 · ANALYZE" : "MANUAL ANALYSIS"}
-          </p>
+          <p className="eyebrow">{isConfirmed ? "Step 3 · Analyze" : "Manual analysis"}</p>
           <h2>Nutrition snapshot</h2>
-          <p>
+          <p className="small muted">
             {isConfirmed
               ? "Your confirmed label values and ingredients are being analyzed."
-              : "Enter values manually, or upload, review, and confirm a label above. Confirming reviewed values starts the analysis automatically."}
+              : "Enter values manually, or upload, review, and confirm a label above."}
           </p>
         </div>
       </div>
 
-      <form className="analysis-card" onSubmit={onSubmit} noValidate>
-        <div className="nutrition-settings-grid">
-          <fieldset className="basis-fieldset">
-            <legend>Values are listed</legend>
-            <div className="basis-options">
-              {[
-                ["per_serving", "Per serving"],
-                ["per_100g", "Per 100 g"],
-                ["per_100ml", "Per 100 ml"],
-                ["", "Not established"],
-              ].map(([value, label]) => (
+      <form className="card card--pad-lg stack" onSubmit={onSubmit} noValidate>
+        <fieldset className="stack stack--xs">
+          <legend className="field__label">Values are listed</legend>
+          <div className="row">
+            {[
+              ["per_serving", "Per serving"],
+              ["per_100g", "Per 100 g"],
+              ["per_100ml", "Per 100 ml"],
+              ["", "Not established"],
+            ].map(([value, label]) => {
+              const selected = analysisBasis === value;
+              return (
                 <label
-                  className={analysisBasis === value ? "selected" : ""}
                   key={value || "unknown"}
+                  className={`chip chip--select ${selected ? "selected" : ""}`}
                 >
                   <input
                     type="radio"
                     name="analysisBasis"
+                    className="visually-hidden"
                     value={value}
-                    checked={analysisBasis === value}
+                    checked={selected}
                     disabled={Boolean(extraction)}
                     onChange={() => onBasisChange(value)}
                   />
                   <span>{label}</span>
                 </label>
-              ))}
-            </div>
-          </fieldset>
+              );
+            })}
+          </div>
+        </fieldset>
 
-          <label className="input-group">
-            <span className="input-label">Alternative nutrient preference</span>
+        <div className="review-grid">
+          <label className="field">
+            <span className="field__label">Alternative nutrient preference</span>
             <select
+              className="select"
               value={recommendationGoal}
               onChange={(event) => onRecommendationGoalChange(event.target.value)}
             >
@@ -89,15 +91,16 @@ export default function NutritionInputForm({
               <option value="higher_fiber">Higher fiber</option>
               <option value="lower_calories">Lower calories</option>
             </select>
-            <span className="muted-copy">Alternatives use only comparable stored product data; otherwise they are withheld.</span>
+            <span className="field__hint">
+              Alternatives use only comparable stored product data; otherwise they are withheld.
+            </span>
           </label>
 
-          <label className="input-group serving-size-input" htmlFor="analysis-serving-size">
-            <span className="input-label">
-              Serving size (needed for per-serving assessment)
-            </span>
+          <label className="field" htmlFor="analysis-serving-size">
+            <span className="field__label">Serving size (needed for per-serving assessment)</span>
             <input
               id="analysis-serving-size"
+              className="input"
               type="text"
               value={analysisServingSize}
               disabled={Boolean(extraction)}
@@ -107,11 +110,12 @@ export default function NutritionInputForm({
           </label>
         </div>
 
-        <div className="manual-product-fields">
-          <label className="input-group" htmlFor="analysis-product-name">
-            <span className="input-label">Product name (optional)</span>
+        <div className="review-grid">
+          <label className="field review-field-wide" htmlFor="analysis-product-name">
+            <span className="field__label">Product name (optional)</span>
             <input
               id="analysis-product-name"
+              className="input"
               type="text"
               value={analysisProductName}
               disabled={Boolean(extraction)}
@@ -119,10 +123,12 @@ export default function NutritionInputForm({
               placeholder="Not listed"
             />
           </label>
-          <label className="input-group" htmlFor="analysis-ingredients-text">
-            <span className="input-label">Ingredients text (optional)</span>
+
+          <label className="field review-field-wide" htmlFor="analysis-ingredients-text">
+            <span className="field__label">Ingredients text (optional)</span>
             <textarea
               id="analysis-ingredients-text"
+              className="textarea"
               rows="3"
               value={analysisIngredientsText}
               disabled={Boolean(extraction)}
@@ -130,10 +136,12 @@ export default function NutritionInputForm({
               placeholder="Paste ingredients as shown on the label"
             />
           </label>
-          <label className="input-group" htmlFor="analysis-may-contain-text">
-            <span className="input-label">Precautionary “may contain” text (optional)</span>
+
+          <label className="field" htmlFor="analysis-may-contain-text">
+            <span className="field__label">Precautionary “may contain” text (optional)</span>
             <textarea
               id="analysis-may-contain-text"
+              className="textarea"
               rows="2"
               value={analysisMayContainText}
               disabled={Boolean(extraction)}
@@ -141,10 +149,12 @@ export default function NutritionInputForm({
               placeholder="Enter a separate precautionary declaration"
             />
           </label>
-          <label className="input-group" htmlFor="analysis-declared-allergens">
-            <span className="input-label">Declared allergen text (optional)</span>
+
+          <label className="field" htmlFor="analysis-declared-allergens">
+            <span className="field__label">Declared allergen text (optional)</span>
             <textarea
               id="analysis-declared-allergens"
+              className="textarea"
               rows="2"
               value={analysisDeclaredAllergenText}
               disabled={Boolean(extraction)}
@@ -154,17 +164,13 @@ export default function NutritionInputForm({
           </label>
         </div>
 
-        <fieldset className="core-nutrients-section">
-          <legend>Core nutrient values</legend>
+        <fieldset className="stack stack--xs">
+          <legend className="field__label">Core nutrient values</legend>
           <div className="nutrient-inputs">
             {nutrientFields.map((field) => (
-              <label
-                className="input-group"
-                htmlFor={`analysis-${field.name}`}
-                key={field.name}
-              >
-                <span className="input-label">{field.label}</span>
-                <span className="number-input">
+              <label className="field" htmlFor={`analysis-${field.name}`} key={field.name}>
+                <span className="field__label">{field.label}</span>
+                <span className="input-addon">
                   <input
                     id={`analysis-${field.name}`}
                     name={field.name}
@@ -177,24 +183,20 @@ export default function NutritionInputForm({
                     onChange={onValueChange}
                     placeholder="Leave blank if unknown"
                   />
-                  <span>{field.unit}</span>
+                  <span className="input-addon__unit">{field.unit}</span>
                 </span>
               </label>
             ))}
           </div>
         </fieldset>
 
-        <details className="additional-nutrients-input">
+        <details className="disclosure">
           <summary>Other label nutrients (optional; not included in the health score)</summary>
           <div className="nutrient-inputs">
             {additionalNutrientFields.map((field) => (
-              <label
-                className="input-group"
-                htmlFor={`analysis-${field.name}`}
-                key={field.name}
-              >
-                <span className="input-label">{field.label}</span>
-                <span className="number-input">
+              <label className="field" htmlFor={`analysis-${field.name}`} key={field.name}>
+                <span className="field__label">{field.label}</span>
+                <span className="input-addon">
                   <input
                     id={`analysis-${field.name}`}
                     type="number"
@@ -208,7 +210,7 @@ export default function NutritionInputForm({
                     }
                     placeholder="Leave blank if unknown"
                   />
-                  <span>{field.unit}</span>
+                  <span className="input-addon__unit">{field.unit}</span>
                 </span>
               </label>
             ))}
@@ -216,25 +218,38 @@ export default function NutritionInputForm({
         </details>
 
         {extraction && !confirmedLabel && (
-          <p className="analysis-next-step" role="status">
-            Confirm the reviewed label details above to analyze those values automatically.
-          </p>
+          <div className="panel panel--info" role="status">
+            <p className="small">
+              Confirm the reviewed label details above to analyze those values automatically.
+            </p>
+          </div>
         )}
+
         {!extraction && (
-          <p className="analysis-next-step" role="status">
+          <p className="xsmall faint" role="status">
             Results include excess nutrient assessments and ingredient/additive insights.
           </p>
         )}
+
         {!extraction && analysisError && (
-          <p className="form-error" role="alert">
-            <span aria-hidden="true">!</span>
-            {analysisError}
-          </p>
+          <div className="panel panel--danger" role="alert">
+            <p className="small">{analysisError}</p>
+          </div>
         )}
+
         {!extraction && (
-          <Button type="submit" disabled={isAnalyzing}>
-            {isAnalyzing ? "Analyzing label…" : "Analyze label"}
-            {!isAnalyzing && <span aria-hidden="true">→</span>}
+          <Button type="submit" variant="primary" size="lg" block disabled={isAnalyzing}>
+            {isAnalyzing ? (
+              <>
+                <Spinner />
+                <span>Analyzing label…</span>
+              </>
+            ) : (
+              <>
+                <Icon name="sparkles" size={18} />
+                <span>Analyze label</span>
+              </>
+            )}
           </Button>
         )}
       </form>

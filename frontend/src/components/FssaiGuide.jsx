@@ -1,4 +1,5 @@
 import Button from "./ui/Button";
+import Icon from "./ui/Icon";
 
 const reviewAreas = [
   {
@@ -25,39 +26,50 @@ const reviewAreas = [
 
 export default function FssaiGuide({ onAnalyze }) {
   return (
-    <main className="fssai-page">
-      <section className="fssai-hero">
-        <p className="eyebrow">INDIAN FOOD LABEL INFORMATION</p>
-        <h1>FSSAI label review</h1>
-        <p>
-          Learn what LabelLens can inspect on an Indian packaged-food label.
-          Findings are informational and require checking against the package
-          and current official requirements.
+    <div className="stack stack--lg anim-rise">
+      <section className="hero">
+        <p className="eyebrow">Indian food label information</p>
+        <h1 className="hero__title">FSSAI label review</h1>
+        <p className="hero__lede">
+          Learn what LabelLens can inspect on an Indian packaged-food label. Findings are
+          informational and require checking against the package and current official requirements.
         </p>
-        <Button type="button" onClick={onAnalyze}>
-          Analyze a food label
-        </Button>
+        <div>
+          <Button type="button" variant="primary" size="lg" onClick={onAnalyze}>
+            <Icon name="scan" size={18} />
+            <span>Analyze a food label</span>
+          </Button>
+        </div>
       </section>
-      <section className="fssai-review-grid" aria-label="FSSAI review areas">
+
+      <section className="grid grid--auto" aria-label="FSSAI review areas">
         {reviewAreas.map((area, index) => (
-          <article className="fssai-review-card" key={area.title}>
-            <span aria-hidden="true">0{index + 1}</span>
-            <h2>{area.title}</h2>
-            <p>{area.description}</p>
+          <article className="card card--pad-lg stack stack--xs" key={area.title}>
+            <span className="chip chip--brand" style={{ width: "fit-content" }}>
+              0{index + 1}
+            </span>
+            <h2 className="card__title" style={{ fontSize: "var(--step-1)" }}>
+              {area.title}
+            </h2>
+            <p className="small muted">{area.description}</p>
           </article>
         ))}
       </section>
-      <aside className="fssai-disclaimer">
-        <strong>Important</strong>
-        <p>
-          LabelLens does not certify legal compliance, confirm an FSSAI license,
-          or replace the current regulations, official guidance, or professional
-          review. OCR and text matching can miss or misread label information.
+
+      <aside className="panel panel--warn stack stack--xs">
+        <div className="row row--tight">
+          <Icon name="alert" size={17} />
+          <strong className="small">Important</strong>
+        </div>
+        <p className="small muted">
+          LabelLens does not certify legal compliance, confirm an FSSAI license, or replace the
+          current regulations, official guidance, or professional review. OCR and text matching can
+          miss or misread label information.
         </p>
-        <a href="https://www.fssai.gov.in/" target="_blank" rel="noreferrer">
-          Visit the official FSSAI website
+        <a href="https://www.fssai.gov.in/" target="_blank" rel="noreferrer" className="small">
+          Visit the official FSSAI website →
         </a>
       </aside>
-    </main>
+    </div>
   );
 }

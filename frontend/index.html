@@ -1,18 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta
-      name="description"
-      content="Understand nutrition label values with Label Lens."
-    />
-    <meta name="theme-color" content="#f7f9f6" />
-    <title>Label Lens — Nutrition, made clearer</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>LabelLens</title>
+    <meta name="description" content="Estimate nutrition from food photos or analyze packaged food labels." />
+    <meta name="theme-color" content="#07100c" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      try {
+        const theme = localStorage.getItem("nutriai.theme") || "system";
+        const light = theme === "light" || (theme === "system" && matchMedia("(prefers-color-scheme: light)").matches);
+        document.documentElement.dataset.theme = light ? "light" : "dark";
+        document.querySelector('meta[name="theme-color"]').content = light ? "#f5f8f5" : "#07100c";
+      } catch {}
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="app" class="app" data-unified>
+      <noscript>Enable JavaScript to scan food photos and labels.</noscript>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

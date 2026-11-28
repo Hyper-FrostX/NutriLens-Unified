@@ -1,21 +1,66 @@
-
-# Python
-__pycache__/
-*.py[cod]
+# Local dependencies and build output
+.runtime/
 .venv/
 venv/
+.virtualenv/
+node_modules/
+dist/
+build/
 
-# Secrets and local configuration
+# Local configuration, databases and uploads
 .env
 .env.*
 !.env.example
+.state/
+*.db
+*.db-*
+*.sqlite
+*.sqlite*
+uploads/
+*.key
+*.pem
+*.p12
+*.pfx
+.netrc
+credentials.json
+secrets.json
+secrets/
+service-account*.json
+id_rsa
+id_ed25519
 
-# Frontend dependencies and build output
-node_modules/
-dist/
+# Inference assets, training data and release packages
+release/
+release-state/
+models/release/
+**/data/training/
+**/data/datasets/
+datasets/
+checkpoints/
+runs/
+/food/backend/data/
+/food/backend/models/last_run.json
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.safetensors
+*.h5
+*.tflite
+*.parquet
+*.zip
 
-# Testing and tooling
+# Temporary files, tool caches and test output
+.work/
+.cache/
+tmp/
+*.tmp
+*.temp
+__pycache__/
+*.py[cod]
+*.log
 .pytest_cache/
+.ruff_cache/
 .coverage
 .vscode/
-
+.DS_Store

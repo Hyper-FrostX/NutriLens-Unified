@@ -4,9 +4,9 @@ import {
   togglePreference,
 } from "../nutrition/healthPreferences.js";
 
-function ChoiceCards({ options, selectedValues, onChange, className }) {
+function ChoiceCards({ options, selectedValues, onChange }) {
   return (
-    <div className={className}>
+    <div className="preference-grid">
       {options.map((option) => {
         const selected = selectedValues.includes(option.value);
         return (
@@ -17,18 +17,16 @@ function ChoiceCards({ options, selectedValues, onChange, className }) {
             <input
               type="checkbox"
               checked={selected}
-              onChange={() =>
-                onChange(togglePreference(selectedValues, option.value))
-              }
+              onChange={() => onChange(togglePreference(selectedValues, option.value))}
             />
-            <span className="preference-card-icon" aria-hidden="true">
+            <span className="preference-card__icon" aria-hidden="true">
               {option.icon}
             </span>
-            <span className="preference-card-copy">
-              <strong>{option.label}</strong>
-              {option.detail && <small>{option.detail}</small>}
+            <span className="stack stack--xs" style={{ gap: "2px" }}>
+              <strong className="small">{option.label}</strong>
+              {option.detail && <span className="xsmall muted">{option.detail}</span>}
             </span>
-            <span className="preference-card-check" aria-hidden="true">
+            <span className="preference-card__check" aria-hidden="true">
               {selected ? "✓" : ""}
             </span>
           </label>
@@ -46,52 +44,35 @@ export default function HealthPreferencePicker({
   compact = false,
 }) {
   return (
-    <div className={`health-preference-picker ${compact ? "compact" : ""}`}>
-      <section
-        className="preference-section health-preference-section"
-        aria-labelledby="health-preferences-title"
-      >
-        <div className="preference-section-heading">
-          <span className="preference-section-icon" aria-hidden="true">+</span>
-          <div>
-            <h2 id="health-preferences-title">
-              Health conditions
-            </h2>
-            <p>
-              Select any health conditions that are relevant to you. This helps
-              LabelLens identify ingredients and nutrients that may need your
-              attention.
-            </p>
-          </div>
+    <div className={`stack ${compact ? "stack--sm" : "stack--md"}`}>
+      <section className="card card--pad-lg stack stack--sm" aria-labelledby="health-preferences-title">
+        <div className="stack stack--xs">
+          <h2 id="health-preferences-title" className="card__title" style={{ fontSize: "var(--step-1)" }}>
+            Health conditions
+          </h2>
+          <p className="small muted">
+            Select any health conditions that are relevant to you. This helps LabelLens identify
+            ingredients and nutrients that may need your attention.
+          </p>
         </div>
         <ChoiceCards
-          className="health-choice-grid"
           options={HEALTH_CONDITION_OPTIONS}
           selectedValues={healthConditions}
           onChange={onHealthConditionsChange}
         />
       </section>
 
-      <section
-        className="preference-section allergy-preference-section"
-        aria-labelledby="allergy-preferences-title"
-      >
-        <div className="preference-section-heading">
-          <span className="preference-section-icon allergy-icon" aria-hidden="true">
-            !
-          </span>
-          <div>
-            <h2 id="allergy-preferences-title">
-              Do you have any food allergies?
-            </h2>
-            <p>
-              Select the ingredients you are allergic to. LabelLens will
-              highlight relevant allergens when analyzing food labels.
-            </p>
-          </div>
+      <section className="card card--pad-lg stack stack--sm" aria-labelledby="allergy-preferences-title">
+        <div className="stack stack--xs">
+          <h2 id="allergy-preferences-title" className="card__title" style={{ fontSize: "var(--step-1)" }}>
+            Do you have any food allergies?
+          </h2>
+          <p className="small muted">
+            Select the ingredients you are allergic to. LabelLens will highlight relevant allergens
+            when analyzing food labels.
+          </p>
         </div>
         <ChoiceCards
-          className="allergy-choice-grid"
           options={ALLERGEN_OPTIONS}
           selectedValues={allergens}
           onChange={onAllergensChange}

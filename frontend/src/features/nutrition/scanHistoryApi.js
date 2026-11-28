@@ -7,10 +7,11 @@ export async function fetchScanHistoryPage({
   limit = 20,
   fetchImpl = globalThis.fetch,
   onAuthExpired,
+  signal,
 }) {
   const response = await fetchImpl(
     `${apiBaseUrl}/scans?limit=${limit}&offset=${offset}`,
-    { headers: { Authorization: `Bearer ${accessToken}` } },
+    { headers: { Authorization: `Bearer ${accessToken}` }, signal },
   );
   let data;
   try {

@@ -149,6 +149,6 @@ test("converts network failures into actionable frontend errors", async () => {
         throw new TypeError("fetch failed");
       },
     }),
-    /Could not connect to the Label Lens API at http:\/\/localhost:8000/
+    /Could not connect to the LabelLens API at http:\/\/localhost:8000/
   );
 });

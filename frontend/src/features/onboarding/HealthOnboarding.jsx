@@ -1,4 +1,6 @@
 import Button from "../../components/ui/Button";
+import Icon from "../../components/ui/Icon";
+import Spinner from "../../components/ui/Spinner";
 import HealthPreferencePicker from "./HealthPreferencePicker";
 
 export default function HealthOnboarding({
@@ -18,99 +20,114 @@ export default function HealthOnboarding({
   noticeKind = "success",
 }) {
   return (
-    <main className="onboarding-page">
-      <div className="onboarding-heading">
+    <div className="page--narrow stack stack--lg anim-rise" style={{ marginInline: "auto" }}>
+      <div className="hero">
         <p className="eyebrow">
-          {editingMode ? "YOUR PERSONAL PROFILE" : "PERSONALIZE YOUR LABEL REVIEW"}
+          {editingMode ? "Your personal profile" : "Personalize your label review"}
         </p>
-        <h1>
+        <h1 className="hero__title">
           {editingMode
             ? "Manage your health preferences"
-            : "Let&apos;s understand your health needs"}
+            : "Let's understand your health needs"}
         </h1>
-        <p>
+        <p className="hero__lede">
           {editingMode
             ? "Update the health conditions and allergies you want included in your label analysis."
             : "Select any health conditions that are relevant to you. This helps LabelLens identify ingredients and nutrients that may need your attention."}
         </p>
       </div>
+
       {!editingMode && requiresSignIn && (
-        <div className="onboarding-account-prompt" role="status">
-          <strong>Sign in to save and use these preferences</strong>
-          <span>
-            Health and allergy selections are sensitive information. They are
-            saved securely to your account, not to this browser.
-          </span>
-          {error && <span className="form-error" role="alert">{error}</span>}
+        <div className="panel panel--info stack stack--xs" role="status">
+          <strong className="small">Sign in to save and use these preferences</strong>
+          <p className="small muted">
+            Health and allergy selections are sensitive information. They are saved securely to
+            your account, not to this browser.
+          </p>
+          {error && (
+            <p className="small" style={{ color: "var(--danger)" }} role="alert">
+              {error}
+            </p>
+          )}
         </div>
       )}
+
       <HealthPreferencePicker
         healthConditions={healthConditions}
         allergens={allergens}
         onHealthConditionsChange={onHealthConditionsChange}
         onAllergensChange={onAllergensChange}
       />
+
       {notice && (
-        <p
-          className={
-            noticeKind === "error"
-              ? "preference-notice preference-notice-error"
-              : "preference-notice preference-notice-success"
-          }
+        <div
+          className={`panel ${noticeKind === "error" ? "panel--danger" : ""}`}
           role={noticeKind === "error" ? "alert" : "status"}
         >
-          {notice}
-        </p>
+          <p className="small">{notice}</p>
+        </div>
       )}
+
       {editingMode ? (
-        <div className="preference-edit-actions">
-          <Button
-            type="button"
-            disabled={isSaving}
-            onClick={onSave}
-          >
-            {isSaving ? "Saving preferences…" : "Save Preferences"}
-          </Button>
-          <button
-            type="button"
-            className="back-to-analyzer-button"
-            disabled={isSaving}
-            onClick={onBack}
-          >
-            ← Back to Label Analyzer
-          </button>
+        <div className="stack stack--sm">
+          <div className="row">
+            <Button type="button" variant="primary" size="lg" disabled={isSaving} onClick={onSave}>
+              {isSaving ? (
+                <>
+                  <Spinner />
+                  <span>Saving preferences…</span>
+                </>
+              ) : (
+                <span>Save Preferences</span>
+              )}
+            </Button>
+            <Button type="button" variant="outline" size="lg" disabled={isSaving} onClick={onBack}>
+              <Icon name="arrowLeft" size={16} />
+              <span>Back to Label Analyzer</span>
+            </Button>
+          </div>
           {!requiresSignIn && (
-            <p>
-              You are not signed in. Changes apply to this session and are not
-              saved to an account.
+            <p className="small muted">
+              You are not signed in. Changes apply to this session and are not saved to an account.
             </p>
           )}
         </div>
       ) : (
-        <div className="onboarding-actions">
-          <Button
-            type="button"
-            disabled={isSaving}
-            onClick={onContinue}
-          >
-            {isSaving ? "Saving preferences…" : "Continue to Label Analyzer"}
-          </Button>
-          <button
-            type="button"
-            className="skip-onboarding-button"
-            disabled={isSaving}
-            onClick={onSkip}
-          >
-            Skip for now
-          </button>
+        <div className="stack stack--sm">
+          <div className="row">
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              disabled={isSaving}
+              onClick={onContinue}
+            >
+              {isSaving ? (
+                <>
+                  <Spinner />
+                  <span>Saving preferences…</span>
+                </>
+              ) : (
+                <span>Continue to Label Analyzer</span>
+              )}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="lg"
+              disabled={isSaving}
+              onClick={onSkip}
+            >
+              Skip for now
+            </Button>
+          </div>
           {requiresSignIn && (
-            <p>
-              You can also skip and use Label Analyzer without saving personal
-              preferences.
+            <p className="small muted">
+              You can also skip and use Label Analyzer without saving personal preferences.
             </p>
           )}
         </div>
       )}
-    </main>
+    </div>
   );
 }
