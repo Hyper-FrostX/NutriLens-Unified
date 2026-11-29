@@ -7,7 +7,7 @@ Use the header menu to open navigation for the current workspace. The drawer sta
 | Module | Workflow |
 | --- | --- |
 | Food Scan | Take or upload a photo of a dish or mixed plate. Confirm the proposed foods, then edit grams or piece counts to estimate calories and macros. |
-| Label Scanning | Take or upload a package photo. Add optional health conditions, allergies, dietary preferences, and nutrition goals before scanning. Review the Health Score and the available findings, or choose **Edit Detected Values** to correct a scan. Guest preferences last for the current app session. Accounts can save preferences to their profile. |
+| Label Scanning | Take or upload up to four photos of the same package. Use separate photos for the front, ingredients and nutrition panel when needed. Rotate or crop each photo before scanning. Review conflicting readings in **Edit Detected Values** and save corrections to rerun the analysis. Guest preferences last for the current app session. Accounts can save preferences to their profile. |
 
 ## Install from Git
 
@@ -25,6 +25,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\start_windows.ps1
 ```
 
 If you have a supported NVIDIA driver and want the CUDA wheel, use `-Torch cuda` during setup. Setup installs the selected PyTorch wheel in this project’s isolated Food Scan environment. Use `--device cpu` with the startup script to use CPU inference, including with the CUDA wheel installed.
+
+Label Scanning runs locally with English Tesseract. The API accepts repeated `file` parts at `/api/label/extract/label`, with a limit of four images and 15 MB per image. A configured Gemini Vision provider is available for explicit single-photo API requests with `?use_vision=true`.
 
 ### Apple Silicon macOS
 

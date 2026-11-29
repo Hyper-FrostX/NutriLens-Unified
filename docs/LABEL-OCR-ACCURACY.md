@@ -1,5 +1,68 @@
 # Packaged label OCR accuracy
 
+## November 29 repair benchmark
+
+The baseline was the fetched `3e91fb6` backend. All Tesseract comparisons used the same image bytes on Windows with Tesseract `5.5.3.20260724`, English language data, and the existing Python 3.14 environment. Timings are single-run wall-clock measurements on the same workstation. They include image preprocessing, OCR and extraction.
+
+The local regression set contains a checked-in synthetic biscuit image, its EXIF, quarter-turn, blur and dim-light variants, ingredient and nutrition crops of the same label, the local two-panel cereal photograph, a rectified crop of its cereal panel, and a meal photograph used for rejection. The biscuit transcript and the cereal values were checked against the pixels. The cases derived from one source are repeated conditions rather than independent products.
+
+The separate real-photo set has 13 images of biscuits, crisps, noodles, whey powder, milk, cola and chocolate spread. It includes multiple packages with separate ingredient, nutrition or front photos, ruled and multilingual tables, small print, wrinkles, shadow and reflections. Annotations were transcribed from the pictured packaging. Front photos contribute to product-name accuracy. Nutrition fields outside the documented field set and unreadable printed values were excluded. The exact photo revisions and annotations are recorded in the fixture manifest. The source photos are available from Open Food Facts contributors under the Creative Commons Attribution ShareAlike license. [Fixture annotations](../tests/fixtures/label-ocr-holdout.json) · [Source license](https://openfoodfacts.github.io/openfoodfacts-server/api/tutorials/license-be-on-the-legal-side/)
+
+### Local regression set
+
+| Metric | Baseline | Final repair |
+| --- | ---: | ---: |
+| Expected nutrient fields detected | 67 / 73 | 69 / 73 |
+| Exact numeric amount | 67 / 73 | 69 / 73 |
+| Correct unit among detected fields | 67 / 67 | 69 / 69 |
+| Exact amount, unit and basis together | 67 / 73 | 69 / 73 |
+| Correct nutrition basis | 8 / 8 | 8 / 8 |
+| Exact product name on the annotated control views | 0 / 6 | 6 / 6 |
+| Exact ingredient precision and recall | 41 / 42 each | 42 / 42 each |
+| Mean normalized character and word error rate | 2.01% and 16.42% | 1.82% and 14.65% |
+| All expected nutrients exact on one view | 5 / 8 | 6 / 8 |
+| Successful, partial, review required, insufficient | 6, 4, 0, 1 | 5, 3, 2, 1 |
+| Meal photograph rejected | 1 / 1 | 1 / 1 |
+| Median processing time | 4.93 s | 2.61 s |
+
+The real cereal crop recovered seven of ten printed quantities with the correct basis and units, up from six. The original two-panel cereal image now requires review. The more conservative scoring gate accounts for part of the change in outcome counts. Character and word errors use case-folded OCR and collapsed whitespace against the six complete control transcripts. Ingredient matches use case-folded, punctuation-normalized top-level entries, including the text inside compound ingredients.
+
+### Real packaging photos
+
+The first pass on this independent photo set exposed a regression from 10 to 5 exact nutrition fields. Review showed that borders broke up table rows and that low confidence from adjacent percent signs and label graphics suppressed readable quantities. The final revision adds a table-rule suppression candidate, checks the amount token's confidence when that token can be identified, and handles printed calories from fat separately. The final results are a recheck on the same photos after diagnosing the regression.
+
+| Metric | Baseline | First pass | Final recheck |
+| --- | ---: | ---: | ---: |
+| Expected nutrient fields detected | 10 / 62 | 5 / 62 | 17 / 62 |
+| Exact numeric amount | 10 / 62 | 5 / 62 | 17 / 62 |
+| Correct unit among detected fields | 10 / 10 | 5 / 5 | 17 / 17 |
+| Exact amount, unit and basis together | 10 / 62 | 5 / 62 | 17 / 62 |
+| Correct basis on the seven nutrition views | 5 / 7 | 5 / 7 | 6 / 7 |
+| Exact product name where annotated | 0 / 4 | 0 / 4 | 0 / 4 |
+| Exact ingredient precision | 0 / 4 | 0 / 1 | 0 / 1 |
+| Exact ingredient recall | 0 / 24 | 0 / 24 | 0 / 24 |
+| All expected nutrients exact on one nutrition view | 0 / 7 | 0 / 7 | 1 / 7 |
+| Successful, partial, review required, insufficient | 0, 4, 0, 9 | 0, 4, 3, 6 | 0, 5, 2, 6 |
+| Median processing time | 15.04 s | 4.99 s | 8.66 s |
+
+The final scanner read 9 of 9 quantities from the Thai Kitchen noodle panel, 7 of 8 from the reflective whey tub and 1 of 10 from the Amul Taaza carton. The Parle-G, Lay's, milk pouch and cola panels each yielded zero exact quantities. Line-by-line OCR transcription was available for the control only. Exact ingredient matching remains weak on these photos, particularly for compound entries. Standalone logos and product fronts still need manual review. Fruit juice, solid chocolate bars and macOS runtime remain outside the measured scope.
+
+### Offline engine trial
+
+An isolated EasyOCR 1.7.2 CPU prototype used the same 11 local input images, the same parser and annotations, two PyTorch CPU threads, the English recognition model, CRAFT detection, rotation candidates and detection-box row grouping. It recovered 21 of 73 exact amounts with unit and basis, versus 69 of 73 for the final Tesseract pipeline. Median processing was 15.14 s versus 2.61 s. The EasyOCR weights totaled 93.7 MiB, with about 182.8 MiB of additional evaluation packages beyond the existing PyTorch environment. Windows inference ran offline after model download. The Windows Python 3.14 binary-only PaddlePaddle installation check found no match on PyPI or the official CPU index. macOS runtime and memory were outside this comparison. [EasyOCR project](https://github.com/JaidedAI/EasyOCR) · [PaddleOCR installation](https://www.paddleocr.ai/latest/en/version3.x/paddlepaddle_installation.html)
+
+### Reproduce locally
+
+Use the existing LabelLens Python environment and a separate copy of the baseline backend, for example the result of archiving `backend` at `3e91fb6`. Pass the path to the original local cereal photo to include those two cases. Download the exact source revisions from the manifest to evaluate the real-photo set. Neither benchmark command makes network calls during extraction.
+
+```powershell
+.\.runtime\label\Scripts\python.exe tests/evaluate_label_ocr.py --backend .work/label-repair/baseline/backend --cereal "$env:USERPROFILE/Downloads/labeled goof.jpg" --output .work/label-repair/before.json
+.\.runtime\label\Scripts\python.exe tests/evaluate_label_ocr.py --cereal "$env:USERPROFILE/Downloads/labeled goof.jpg" --output .work/label-repair/after-final.json
+.\.runtime\label\Scripts\python.exe tests/evaluate_label_ocr.py --holdout .work/label-repair/holdout --output .work/label-repair/holdout-final.json
+```
+
+## Earlier integration comparison
+
 Windows and local English Tesseract, November 29, 2026. Both runs used the same input bytes and local Tesseract installation. The baseline ran from the source snapshot in the previous integration export. Ground truth was transcribed from the printed values visible in each image. The earlier live upload and the offline snapshot reproduced the empty result on the full Maggi image.
 
 A field counts as correct when the number and nutrition basis match. Incorrect includes a correct-looking number with the wrong or unresolved basis. A blank result counts as missing. Nutrients outside the visible test labels were excluded. Repeated crops and rotations are stress cases from the same image.

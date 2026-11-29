@@ -119,7 +119,7 @@ def _deskew(image: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
         raw_angle += 90
     elif raw_angle > 45:
         raw_angle -= 90
-    correction = -float(raw_angle)
+    correction = float(raw_angle)
     if abs(correction) < 0.35 or abs(correction) > 10:
         return image, np.eye(3, dtype=np.float32), 0.0
 
@@ -169,8 +169,7 @@ def _enhance(image: np.ndarray) -> np.ndarray:
     return cv2.convertScaleAbs(sharpened, alpha=1.04, beta=1)
 
 
-def _adaptive_threshold(image: np.ndarray) -> np.ndarray:
-    gray = _enhance(image)
+def _adaptive_threshold(gray: np.ndarray) -> np.ndarray:
     denoised = cv2.medianBlur(gray, 3)
     block_size = max(15, min(51, (min(gray.shape[:2]) // 30) | 1))
     if block_size % 2 == 0:
@@ -183,6 +182,36 @@ def _adaptive_threshold(image: np.ndarray) -> np.ndarray:
         block_size,
         11,
     )
+
+
+def suppress_table_rules(image: np.ndarray) -> np.ndarray | None:
+    """Remove long rules in one OCR candidate while preserving the original rows."""
+    gray = _rgb_to_gray(image) if image.ndim == 3 else image
+    height, width = gray.shape
+    ink = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 31, 11)
+    horizontal = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((1, max(40, width // 8)), np.uint8))
+    vertical = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((max(40, height // 10), 1), np.uint8))
+    lines = np.flatnonzero(np.count_nonzero(horizontal, axis=1) >= width * .17)
+    rule_mask = cv2.dilate(horizontal | vertical, np.ones((2, 2), np.uint8))
+    if not len(lines) or np.count_nonzero(np.diff(lines) > 3) < 3:
+        # Ruled photos often have several slanted or shallow curved segments.
+        # Confirm multiple parallel rows before masking anything.
+        edges = cv2.Canny(gray, 55, 145)
+        segments = cv2.HoughLinesP(edges, 1, np.pi / 180, 50, minLineLength=max(42, width // 6), maxLineGap=18)
+        if segments is None:
+            return None
+        guides = []
+        for x1, y1, x2, y2 in segments[:, 0, :]:
+            dx, dy = abs(x2 - x1), abs(y2 - y1)
+            if dx >= width * .19 and dy <= dx * .19:
+                guides.append((x1, y1, x2, y2))
+        center_rows = sorted((y1 + y2) / 2 for _, y1, _, y2 in guides)
+        if np.count_nonzero(np.diff(center_rows) > max(5, height * .012)) < 3:
+            return None
+        thickness = max(3, round(min(height, width) * .0045))
+        for x1, y1, x2, y2 in guides:
+            cv2.line(rule_mask, (x1, y1), (x2, y2), 255, thickness)
+    return cv2.inpaint(gray, rule_mask, 2, cv2.INPAINT_TELEA)
 
 
 def create_preprocessed_variants(image: Image.Image) -> tuple[list[ImageVariant], dict]:
@@ -222,7 +251,7 @@ def create_preprocessed_variants(image: Image.Image) -> tuple[list[ImageVariant]
             enhanced = _enhance(resized)
             method_images = [
                 (f"{geometry_name}_contrast_denoise_sharpen", enhanced),
-                (f"{geometry_name}_adaptive_threshold", _adaptive_threshold(resized)),
+                (f"{geometry_name}_adaptive_threshold", _adaptive_threshold(enhanced)),
             ]
         for method, processed in method_images:
             signature = (processed.shape, method.split("_")[-1], int(np.mean(processed)))

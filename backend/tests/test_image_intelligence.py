@@ -7,6 +7,7 @@ from app.services.image_intelligence import (
     _perspective_transform,
     create_preprocessed_variants,
     detect_food_symbols,
+    suppress_table_rules,
 )
 
 
@@ -33,11 +34,22 @@ def test_skew_detection_corrects_rotated_text_lines():
 
     corrected, transform, correction_degrees = _deskew(skewed)
 
-    assert abs(correction_degrees) >= 0.35
-    assert abs(correction_degrees) <= 10
+    assert -4.5 < correction_degrees < -3.5
+    assert abs(_deskew(corrected)[2]) < 0.35
     assert corrected.shape[0] >= skewed.shape[0]
     assert corrected.shape[1] >= skewed.shape[1]
     assert transform.shape == (3, 3)
+
+
+def test_ruled_table_candidate_removes_tilted_lines_without_removing_decimal():
+    image = np.full((420, 760), 255, dtype=np.uint8)
+    for y in range(70, 370, 50):
+        cv2.line(image, (45, y), (715, y + 19), 0, 2)
+    cv2.putText(image, "7.4", (400, 118), cv2.FONT_HERSHEY_SIMPLEX, 0.8, 0, 2)
+    prepared = suppress_table_rules(image)
+    assert prepared is not None
+    assert (prepared < 80).sum() < (image < 80).sum() // 2
+    assert np.array_equal(image[97:119, 400:448], prepared[97:119, 400:448])
 
 
 def test_perspective_correction_finds_a_large_label_quadrilateral():

@@ -1,5 +1,6 @@
 import Icon from "../../components/ui/Icon";
 import { SCAN_PREFERENCE_GROUPS } from "./healthPreferences.js";
+import { additionalNutrientFields, nutrientFields } from "./nutritionUtils.js";
 import {
   excessMetrics,
   getAllergenFindings,
@@ -63,25 +64,65 @@ function HealthScore({ score, needsBasis, needsServing }) {
   );
 }
 
-function NutritionOverview({ nutrition, basis }) {
+const printedFields = [...nutrientFields, ...additionalNutrientFields];
+
+function printedAmount(entry) {
+  if (!entry || entry.issue) return null;
+  if (entry.qualifier === "trace") return "Trace";
+  if (entry.qualifier) return `${entry.qualifier === "at_most" ? "≤" : "<"}${entry.limit} ${entry.unit ?? ""}`.trim();
+  const amount = getLabelAmount(entry);
+  return amount ? `${amount.value} ${amount.unit}`.trim() : null;
+}
+
+function NutritionOverview({ nutrition, basis, extraction, product }) {
+  const primary = { ...nutrition.additional_nutrients, ...nutrition.reported_nutrients };
+  const columns = extraction?.nutrition_columns?.length ? extraction.nutrition_columns
+    : [{ basis: nutrition.basis, nutrients: extraction?.nutrients ?? {} }];
+  const shown = columns.map((column) => ({
+    basis: column.basis,
+    nutrients: column.basis === nutrition.basis ? { ...column.nutrients, ...primary } : column.nutrients,
+  }));
+  const hasPrinted = shown.some((column) => Object.values(column.nutrients).some((entry) =>
+    printedAmount(entry) !== null || entry.daily_value_percent != null));
   return (
     <ResultCard id="nutrition-overview-title" title="Nutrition Overview" icon="overview"
       note={[basis.label, basis.serving].filter(Boolean).join(" · ")}>
       <dl className="label-metrics">
         {nutritionMetrics.map((metric) => {
-          const amount = getLabelAmount(nutrition.additional_nutrients?.[metric.name]);
+          const amount = printedAmount(primary[metric.name] ?? extraction?.nutrients?.[metric.name]);
           const icon = metric.color === "energy" ? "flame" : metric.color;
           return (
             <div className={"label-metric label-metric--" + metric.color} key={metric.name}>
               <dt><Icon className="label-metric__icon" name={icon} size={20} />{metric.label}</dt>
               <dd className="num">
-                {amount ? amount.value : <span aria-label="Not detected">—</span>}
-                {amount && <span className="label-metric__unit">{amount.unit || metric.unit}</span>}
+                {amount ?? <span aria-label="Not detected">—</span>}
               </dd>
             </div>
           );
         })}
       </dl>
+      {(product?.servings_per_package || product?.net_quantity || product?.dietary_declaration) && <p className="small muted">
+        {[product.servings_per_package && `${product.servings_per_package} servings per package`,
+          product.net_quantity && `Net quantity ${product.net_quantity}`, product.dietary_declaration].filter(Boolean).join(" · ")}
+      </p>}
+      {hasPrinted && <details className="label-more">
+        <summary>Printed nutrition values</summary>
+        {shown.map((column) => <div className="stack stack--xs" key={column.basis ?? "unknown"}>
+          <h3 className="small">{getNutritionBasis(column.basis).label}</h3>
+          <dl className="label-result-rows">
+            {printedFields.map(({ name, label }) => {
+              const entry = column.nutrients[name];
+              const amount = printedAmount(entry);
+              const daily = entry?.daily_value_percent;
+              if (!amount && daily == null) return null;
+              return <div className="row row--between small" key={name}>
+                <dt>{label}</dt>
+                <dd>{[amount, daily != null && `${daily}% daily value / RDA`].filter(Boolean).join(" · ")}</dd>
+              </div>;
+            })}
+          </dl>
+        </div>)}
+      </details>}
     </ResultCard>
   );
 }
@@ -127,12 +168,13 @@ function PersonalizedFindings({ findings = [] }) {
 
 function ExcessNutrients({ nutrition, basis, personalized }) {
   const rows = new Map((nutrition.excess_nutrients ?? []).map((row) => [row.nutrient, row]));
+  const keys = { total_sugar: "sugar_g", added_sugar: "added_sugar_g", sodium: "sodium_mg", saturated_fat: "saturated_fat_g" };
   return (
     <ResultCard id="excess-nutrients-title" title="Excess Nutrient Detection" icon="alert" note={basis.label}>
       <ul className="label-result-rows">
         {excessMetrics.map((metric) => {
           const row = rows.get(metric.name);
-          const amount = getLabelAmount(row);
+          const amount = getLabelAmount(nutrition.reported_nutrients?.[keys[metric.name]] ?? row);
           const status = getExcessAssessment(row, nutrition.basis);
           return (
             <li className="label-nutrient-row" key={metric.name}>
@@ -275,7 +317,7 @@ function HealthierAlternatives({ alternatives }) {
   );
 }
 
-export default function NutritionReport({ analysisResult, servingSize, resultSectionRef }) {
+export default function NutritionReport({ analysisResult, servingSize, extraction, resultSectionRef }) {
   const nutrition = analysisResult.nutrition_analysis ?? {};
   const basis = getNutritionBasis(nutrition.basis, servingSize);
   const personalized = analysisResult.food_intelligence?.personal_suitability?.assessments ?? [];
@@ -287,7 +329,7 @@ export default function NutritionReport({ analysisResult, servingSize, resultSec
   return (
     <div className="stack label-report" ref={resultSectionRef} tabIndex={-1} aria-label="Label analysis results">
       <HealthScore score={nutrition.health_score} needsBasis={!nutrition.basis} needsServing={nutrition.basis === "per_serving" && !basis.serving} />
-      <NutritionOverview nutrition={nutrition} basis={basis} />
+      <NutritionOverview nutrition={nutrition} basis={basis} extraction={extraction} product={analysisResult.product_overview} />
       <ExcessNutrients nutrition={nutrition} basis={basis} personalized={nutrientChecks} />
       <Allergens allergens={analysisResult.allergen_analysis} missingFields={analysisResult.limitations?.missing_fields}
         personalized={allergenChecks} />

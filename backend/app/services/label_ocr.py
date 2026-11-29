@@ -14,14 +14,16 @@ from app.services.image_intelligence import (
     ImageVariant,
     create_preprocessed_variants,
     detect_food_symbols,
+    suppress_table_rules,
 )
-from app.services.label_parser import parse_label_text
+from app.services.label_parser import _field, parse_label_text
 from app.services.nutrition_table_ocr import read_table, table_regions
 
 ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
 MAX_IMAGE_PIXELS = 25_000_000
 MIN_OCR_IMAGE_DIMENSION = 1200
 MAX_OCR_IMAGE_DIMENSION = 3200
+OCR_PASS_TIMEOUT = 12
 STANDARD_WINDOWS_TESSERACT_PATH = Path(
     r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 )
@@ -45,6 +47,7 @@ class OCRServiceError(RuntimeError):
 
 def configure_tesseract() -> str | None:
     """Configure pytesseract from an explicit path, PATH, or Windows default."""
+    os.environ.setdefault("OMP_THREAD_LIMIT", "1")
     configured_path = os.environ.get("TESSERACT_CMD")
     if configured_path:
         configured_path = configured_path.strip().strip('"')
@@ -266,6 +269,7 @@ def _parse_ocr_data(
             {
                 "words": [],
                 "confidences": [],
+                "tokens": [],
                 "left": [],
                 "top": [],
                 "right": [],
@@ -275,6 +279,7 @@ def _parse_ocr_data(
         item["words"].append(text)
         if confidence is not None and confidence >= 0:
             item["confidences"].append(confidence)
+            item["tokens"].append((text, confidence))
         try:
             left = int(data["left"][index])
             top = int(data["top"][index])
@@ -310,6 +315,7 @@ def _parse_ocr_data(
                     else None
                 ),
                 "processing_method": variant.method,
+                "tokens": item["tokens"],
                 "processed_coordinates": processed_box,
                 "source_coordinates": _map_ocr_box(
                     x,
@@ -507,6 +513,18 @@ def _field_metadata(parsed: dict, lines: list[dict], regions: list[dict]) -> lis
                 for line in matching_lines
                 if line["ocr_confidence"] is not None
             ]
+            if qualified_name.startswith("nutrients.") and value is not None:
+                # Line confidence can be dominated by borders, percent signs and
+                # other nearby print. Use the amount's confidence when available.
+                amount = float(value)
+                amount_confidences = []
+                for line in matching_lines:
+                    for token, token_confidence in line.get("tokens", []):
+                        match = re.fullmatch(r"(\d+(?:[.,]\d+)?)(?:[a-zA-Zµμ]+)?[.,*]?", token)
+                        if match and float(match[1].replace(",", ".")) == amount:
+                            amount_confidences.append(token_confidence)
+                if amount_confidences:
+                    confidences = amount_confidences
             ocr_confidence = (
                 round(sum(confidences) / len(confidences), 2)
                 if confidences
@@ -537,7 +555,7 @@ def _field_metadata(parsed: dict, lines: list[dict], regions: list[dict]) -> lis
                     "field_name": qualified_name,
                     "field_type": field_type,
                     "extracted_value": value,
-                    "original_value": value,
+                    "original_value": item.get("detected_value", value),
                     "ocr_confidence": ocr_confidence,
                     "confidence_state": confidence_state,
                     "processing_method": (
@@ -589,19 +607,21 @@ def _run_ocr(
     crop_offset: tuple[int, int] = (0, 0),
 ) -> tuple[str, list[dict], list[float]]:
     pil_image = _image_to_pil(image)
-    text = pytesseract.image_to_string(pil_image, config=config)
-    data = pytesseract.image_to_data(
-        pil_image,
-        config=config,
-        output_type=Output.DICT,
-    )
+    try:
+        data = pytesseract.image_to_data(
+            pil_image, config=config, output_type=Output.DICT, timeout=OCR_PASS_TIMEOUT,
+        )
+    except TesseractError:
+        raise
+    except RuntimeError as error:
+        raise OCRServiceError("Reading this photo took too long. Crop the label or use a smaller photo.") from error
     lines, confidences = _parse_ocr_data(
         data,
         variant=variant,
         source_size=source_size,
         crop_offset=crop_offset,
     )
-    return text, lines, confidences
+    return "\n".join(line["text"] for line in lines), lines, confidences
 
 
 def _label_coverage(parsed: dict) -> int:
@@ -613,6 +633,29 @@ def _label_coverage(parsed: dict) -> int:
         ))
         + 2 * bool(parsed["basis"])
     )
+
+
+def _product_title(lines: list[dict], height: int) -> dict | None:
+    """Recognize a prominent product heading when a label panel corroborates it."""
+    if len(lines) < 3:
+        return None
+    heading = min(lines, key=lambda line: line["processed_coordinates"]["y"])
+    text = heading["text"].strip()
+    box = heading["processed_coordinates"]
+    if not (
+        (heading["ocr_confidence"] or 0) >= 87 and box["y"] < .18 * height
+        and 2 <= len(text.split()) <= 9 and 8 <= len(text) <= 120
+        and re.fullmatch(r"[^\W\d_][\w &'’().-]+", text)
+        and not re.match(r"(?:high|low|made|with|no|now|contains|natural)\b", text, re.I)
+        and not any(pattern.search(text) for pattern in _REGION_PATTERNS.values())
+        and re.search(r"\b(?:biscuits?|cookies?|crisps?|chips?|noodles?|chocolate|cereal|milk|yogurt|juice|drink|protein powder|crackers?|namkeen|mixture|bars?)\b", text, re.I)
+    ):
+        return None
+    body = [line["processed_coordinates"]["height"] for line in lines if line is not heading]
+    prominence = 1.05 if text.isupper() else 1.2
+    if box["height"] < prominence * float(np.median(body)):
+        return None
+    return _field(text, source_text=text)
 
 
 def _quarter_turn(variant: ImageVariant, angle: int) -> ImageVariant:
@@ -680,18 +723,28 @@ def extract_image_data(image_bytes: bytes) -> dict:
                 "confidence": mean, "psm": psm, "rotation": rotation,
                 "coverage": coverage, "parsed": parsed,
                 "sideways": sideways,
-                "rank": coverage * 12 + (mean or 0) / 5 - 30 * sideways,
+                "rank": coverage * 10 + (mean or 0) / 3 - 30 * sideways
+                - 5 * sum(bool(item.get("issue")) for item in parsed["nutrients"].values()),
             }
             passes.append(result)
             return result
 
-        for variant in variants:
-            read_pass(variant, 6)
+        for index, variant in enumerate(variants):
+            result = read_pass(variant, 6)
+            if index >= 1 and result["coverage"] >= 11 and (result["confidence"] or 0) >= 88:
+                break
         best = max(passes, key=lambda result: result["rank"])
         if best["coverage"] < 8:
             read_pass(variants[0], 11)
             read_pass(variants[0], 3)
             best = max(passes, key=lambda result: result["rank"])
+
+        if sum(item["value"] is not None for item in best["parsed"]["nutrients"].values()) < 7:
+            original = variants[0]
+            without_rules = suppress_table_rules(original.image)
+            if without_rules is not None:
+                read_pass(ImageVariant(without_rules, "table_rules_suppressed", original.source_to_processed, 0, False), 6)
+                best = max(passes, key=lambda result: result["rank"])
 
         rotation = 0
         if best["coverage"] < 3 or best["sideways"]:
@@ -714,7 +767,30 @@ def extract_image_data(image_bytes: bytes) -> dict:
         )
         accepted = best["parsed"]
         evidence = list(best["lines"])
-        if not accepted["ingredients_text"]:
+        ingredient_replacement = None
+        if not accepted["product_name"]["value"] and (accepted["basis"] or accepted["ingredients"]):
+            title = _product_title(evidence, height)
+            if title:
+                accepted["product_name"] = title
+                accepted["extracted_fields"]["product_name"] = title
+        original_ingredients = next((
+            entry for entry in passes if entry["variant"].method == "oriented_original"
+            and entry["rotation"] == rotation and entry["parsed"]["ingredients"]
+            and (entry["confidence"] or 0) >= 88
+        ), None)
+        if original_ingredients and original_ingredients is not best and accepted["ingredients"] and (
+            len(original_ingredients["parsed"]["ingredients"]) == len(accepted["ingredients"])
+        ):
+            original = original_ingredients["parsed"]
+            ingredient_replacement = (
+                accepted["extracted_fields"]["ingredients_text"]["source_text"],
+                original["extracted_fields"]["ingredients_text"]["source_text"],
+            )
+            for field in ("ingredients", "ingredients_text"):
+                accepted[field] = original[field]
+                accepted["extracted_fields"][field] = original["extracted_fields"][field]
+            evidence.extend(original_ingredients["lines"])
+        if not accepted["ingredients"]:
             ingredient_candidates = [
                 entry for entry in passes
                 if entry["rotation"] == rotation and entry["parsed"]["ingredients"]
@@ -726,6 +802,19 @@ def extract_image_data(image_bytes: bytes) -> dict:
                     accepted[field] = ingredient_pass["parsed"][field]
                     accepted["extracted_fields"][field] = ingredient_pass["parsed"]["extracted_fields"][field]
                 evidence.extend(ingredient_pass["lines"])
+            elif any(region["region_type"] == "ingredients" for region in regions):
+                for region_type, crop, offset in _region_crops(variant.image, regions):
+                    if region_type != "ingredients":
+                        continue
+                    text, lines, confidence = _run_ocr(
+                        crop, variant=variant, source_size=source_size, config="--psm 6", crop_offset=offset,
+                    )
+                    parsed_ingredients = parse_label_text(text)
+                    if parsed_ingredients["ingredients"] and (_mean_confidence(confidence) or 0) >= 65:
+                        for field in ("ingredients", "ingredients_text"):
+                            accepted[field] = parsed_ingredients[field]
+                            accepted["extracted_fields"][field] = parsed_ingredients["extracted_fields"][field]
+                        evidence.extend(lines)
 
         def read_column(column, offset, numeric_method=None):
             xscale = 4 if numeric_method else 3
@@ -736,7 +825,9 @@ def extract_image_data(image_bytes: bytes) -> dict:
                 _, enlarged = cv2.threshold(enlarged, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
             enlarged = cv2.copyMakeBorder(enlarged, 12, 12, 12, 12, cv2.BORDER_CONSTANT, value=255)
             config = "--psm 6" + (" -c tessedit_char_whitelist=0123456789.," if numeric_method else "")
-            data = pytesseract.image_to_data(_image_to_pil(enlarged), config=config, output_type=Output.DICT)
+            data = pytesseract.image_to_data(
+                _image_to_pil(enlarged), config=config, output_type=Output.DICT, timeout=OCR_PASS_TIMEOUT,
+            )
             x, y = offset
             place = np.array([[xscale, 0, 12-xscale*x], [0, 3, 12-3*y], [0, 0, 1]])
             column_variant = ImageVariant(
@@ -751,6 +842,7 @@ def extract_image_data(image_bytes: bytes) -> dict:
             return lines
 
         selected_table = None
+        selected_table_data = None
         grids = []
         table_only = False
         nutrient_count = sum(field["value"] is not None for field in accepted["nutrients"].values())
@@ -781,10 +873,12 @@ def extract_image_data(image_bytes: bytes) -> dict:
                 for field in ("basis", "nutrients"):
                     accepted[field] = parsed_table[field]
                     accepted["extracted_fields"][field] = parsed_table["extracted_fields"][field]
+                accepted["nutrition_columns"] = parsed_table["nutrition_columns"]
                 table_only = angle != rotation or len(trial_grids) > 1
                 grids = trial_grids
                 rotation = angle
                 selected_table = table_text
+                selected_table_data = parsed_table
                 evidence.extend(table_lines)
                 crop, _, (x, y), _, _ = grid
                 regions = [region for region in regions if region["region_type"] != "nutrition"] + [{
@@ -802,8 +896,10 @@ def extract_image_data(image_bytes: bytes) -> dict:
                 break
 
         ocr_text = best["text"]
+        if ingredient_replacement:
+            ocr_text = ocr_text.replace(*ingredient_replacement, 1)
         if table_only:
-            accepted = parse_label_text(selected_table)
+            accepted = selected_table_data
             ocr_text = selected_table
         elif grids and selected_table is None and not accepted["basis"]:
             # A recognized grid without a readable header has no reliable
@@ -840,7 +936,9 @@ def extract_image_data(image_bytes: bytes) -> dict:
                 continue
             name = field["field_name"]
             if name.startswith("nutrients."):
-                accepted["nutrients"][name.split(".", 1)[1]]["value"] = None
+                item = accepted["nutrients"][name.split(".", 1)[1]]
+                if item["value"] is not None:
+                    item.update(detected_value=item["value"], value=None, issue="low_confidence")
             elif name in {"ingredients", "ingredients_text"}:
                 for key in ("ingredients", "ingredients_text"):
                     accepted[key] = None
@@ -893,8 +991,12 @@ def extract_image_data(image_bytes: bytes) -> dict:
             "Check that TESSERACT_CMD points to an accessible executable."
         ) from error
     except TesseractError as error:
+        if "Failed loading language" in str(error) or "Error opening data file" in str(error):
+            raise OCRServiceError(
+                "Tesseract could not load its English language data. Install eng.traineddata and check TESSDATA_PREFIX."
+            ) from error
         raise OCRServiceError("Local Tesseract OCR could not process this image.") from error
-    except np.linalg.LinAlgError as error:
+    except (RuntimeError, np.linalg.LinAlgError) as error:
         raise OCRServiceError(
             "Local image preprocessing could not process this label. Try a clearer image."
         ) from error

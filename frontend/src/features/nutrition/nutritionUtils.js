@@ -21,6 +21,7 @@ export const additionalNutrientFields = [
   { name: "protein_g", label: "Protein", unit: "g" },
   { name: "fiber_g", label: "Fiber", unit: "g" },
   { name: "salt_g", label: "Salt", unit: "g" },
+  { name: "cholesterol_mg", label: "Cholesterol", unit: "mg" },
 ];
 
 export const nutrientLabels = {
@@ -121,6 +122,10 @@ export function prepareReviewData(data) {
   );
   return {
     productName: data.product_name?.value ?? "",
+    brand: data.brand?.value ?? "",
+    dietaryDeclaration: data.dietary_declaration?.value ?? "",
+    netQuantity: data.net_quantity?.value ?? "",
+    servingsPerPackage: data.servings_per_package?.value ?? "",
     basis: data.basis ?? "",
     servingSize: data.serving_size_text ?? "",
     nutrients: Object.fromEntries(

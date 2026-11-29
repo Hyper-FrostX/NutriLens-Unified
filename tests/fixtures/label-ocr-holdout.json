@@ -1,0 +1,76 @@
+[
+  {
+    "image": "parle-g-nutrition.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/890/171/910/1090/nutrition_en.10.full.jpg",
+    "basis": "per_100g",
+    "nutrients": {"energy_kj": [1901, "kJ"], "energy_kcal": [454, "kcal"], "total_fat_g": [13, "g"], "saturated_fat_g": [6, "g"], "carbohydrates_g": [77.3, "g"], "sugar_g": [25, "g"], "protein_g": [6.8, "g"], "salt_g": [0.7, "g"]}
+  },
+  {
+    "image": "parle-g-ingredients.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/890/171/910/1090/ingredients_en.16.full.jpg",
+    "product": "Parle-G Gluco Biscuits",
+    "ingredients": ["wheat flour (67.1%)", "sugar", "vegetable oil (palm oil)", "glucose-fructose syrup", "raising agents [ammonium carbonates, sodium carbonates]", "salt", "milk solids (0.6%)", "artificial flavouring", "emulsifier of vegetable origin [diacetyltartaric and fatty acid esters of glycerol]"]
+  },
+  {
+    "image": "lays-masala-nutrition.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/890/149/100/0789/nutrition_en.20.full.jpg",
+    "basis": "per_100g",
+    "nutrients": {"energy_kcal": [537, "kcal"], "protein_g": [6.9, "g"], "carbohydrates_g": [52.9, "g"], "sugar_g": [2.5, "g"], "added_sugar_g": [0.2, "g"], "total_fat_g": [33.1, "g"], "saturated_fat_g": [12.5, "g"], "trans_fat_g": [0.1, "g"], "sodium_mg": [993, "mg"]}
+  },
+  {
+    "image": "lays-masala-ingredients.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/890/149/100/0789/ingredients_en.7.full.jpg",
+    "ingredients": ["potato", "edible vegetable oil (palmolein oil, rice bran oil)", "spices & condiments (onion powder, chilli powder, dried mango powder, coriander seed powder, ginger powder, garlic powder, black pepper powder, spices extract, turmeric powder)", "iodised salt", "black salt", "sugar", "tomato powder", "citric acid (330)"]
+  },
+  {
+    "image": "lays-masala-front.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/890/149/100/0789/front_en.30.full.jpg",
+    "product": "Lay's India's Magic Masala"
+  },
+  {
+    "image": "thai-noodles-nutrition.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/073/762/806/4502/nutrition_en.12.full.jpg",
+    "basis": "per_serving",
+    "nutrients": {"energy_kcal": [310, "kcal"], "total_fat_g": [7, "g"], "saturated_fat_g": [1, "g"], "cholesterol_mg": [0, "mg"], "sodium_mg": [629, "mg"], "carbohydrates_g": [55, "g"], "fiber_g": [0, "g"], "sugar_g": [10, "g"], "protein_g": [7, "g"]}
+  },
+  {
+    "image": "thai-noodles-ingredients.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/073/762/806/4502/ingredients_en.10.full.jpg",
+    "ingredients": ["rice noodles (rice, water)", "seasoning packet (peanut, sugar, salt, corn starch, spices [chili, cinnamon, pepper, cumin, clove], hydrolyzed soy protein, green onions, citric acid, peanut oil, sesame oil, natural flavor)"]
+  },
+  {
+    "image": "whey-nutrition.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/074/892/702/8614/nutrition_en.106.full.jpg",
+    "basis": "per_serving",
+    "nutrients": {"energy_kcal": [120, "kcal"], "total_fat_g": [1.5, "g"], "saturated_fat_g": [1, "g"], "cholesterol_mg": [55, "mg"], "sodium_mg": [130, "mg"], "carbohydrates_g": [3, "g"], "sugar_g": [1, "g"], "protein_g": [24, "g"]},
+    "ingredients": ["protein blend (whey protein isolate, whey protein concentrate, hydrolyzed whey protein)", "cocoa powder (processed with alkali)", "sunflower and/or soy lecithin", "natural and artificial flavor", "acesulfame potassium"]
+  },
+  {
+    "image": "amul-taaza-nutrition.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/890/126/215/0064/nutrition_en.39.full.jpg",
+    "basis": "per_100ml",
+    "nutrients": {"energy_kcal": [58.2, "kcal"], "total_fat_g": [3, "g"], "saturated_fat_g": [2, "g"], "trans_fat_g": [0, "g"], "cholesterol_mg": [10, "mg"], "carbohydrates_g": [4.8, "g"], "sugar_g": [4.8, "g"], "added_sugar_g": [0, "g"], "protein_g": [3, "g"], "sodium_mg": [37, "mg"]}
+  },
+  {
+    "image": "amul-taaza-front.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/890/126/215/0064/front_en.37.full.jpg",
+    "product": "Amul Taaza"
+  },
+  {
+    "image": "amul-pouch-nutrition.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/890/126/226/0091/nutrition_en.10.full.jpg",
+    "basis": "per_100ml",
+    "nutrients": {"energy_kcal": [58, "kcal"], "total_fat_g": [3, "g"], "saturated_fat_g": [2, "g"], "trans_fat_g": [0, "g"], "cholesterol_mg": [8, "mg"], "carbohydrates_g": [4.7, "g"], "sugar_g": [4.7, "g"], "added_sugar_g": [0, "g"], "protein_g": [3, "g"], "sodium_mg": [40, "mg"]}
+  },
+  {
+    "image": "cola-nutrition.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/544/900/000/0996/nutrition_en.1173.400.jpg",
+    "basis": "per_100ml",
+    "nutrients": {"energy_kcal": [42, "kcal"], "energy_kj": [180, "kJ"], "total_fat_g": [0, "g"], "saturated_fat_g": [0, "g"], "carbohydrates_g": [10.6, "g"], "sugar_g": [10.6, "g"], "protein_g": [0, "g"], "salt_g": [0, "g"]}
+  },
+  {
+    "image": "nutella-nutrition.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/301/762/042/2003/nutrition_en.822.400.jpg",
+    "product": "Nutella"
+  }
+]

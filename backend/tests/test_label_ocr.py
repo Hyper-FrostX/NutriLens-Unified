@@ -153,13 +153,8 @@ def test_extract_text_applies_exif_orientation_before_ocr(monkeypatch):
     monkeypatch.setattr(label_ocr, "configure_tesseract", lambda: "tesseract")
     monkeypatch.setattr(
         label_ocr.pytesseract,
-        "image_to_string",
-        lambda candidate, config: observed_images.append(candidate.size) or "",
-    )
-    monkeypatch.setattr(
-        label_ocr.pytesseract,
         "image_to_data",
-        lambda candidate, **kwargs: _empty_tsv(),
+        lambda candidate, **kwargs: observed_images.append(candidate.size) or _empty_tsv(),
     )
 
     label_ocr.extract_text(image_bytes.getvalue())
@@ -179,9 +174,9 @@ def test_extract_text_uses_multiple_preprocessed_ocr_passes(
 
     monkeypatch.setattr(label_ocr, "configure_tesseract", lambda: "tesseract")
 
-    def fake_image_to_string(image, config):
+    def fake_image_to_data(image, config, **kwargs):
         observed_images.append((image.copy(), config))
-        return (
+        return _tsv_for_text(
             "Ingredients: oats\nServing Size: 25 g\n"
             "Saturated Fat 0.8 g 4%\nSodium 249 mg 11%\n"
             "Total Sugars 3.4 g 3%\nAdded Sugars 1.5 g 2%\n"
@@ -189,13 +184,8 @@ def test_extract_text_uses_multiple_preprocessed_ocr_passes(
 
     monkeypatch.setattr(
         label_ocr.pytesseract,
-        "image_to_string",
-        fake_image_to_string,
-    )
-    monkeypatch.setattr(
-        label_ocr.pytesseract,
         "image_to_data",
-        lambda image, **kwargs: _empty_tsv(),
+        fake_image_to_data,
     )
 
     result = label_ocr.extract_image_data(image_bytes.getvalue())

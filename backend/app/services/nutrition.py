@@ -42,7 +42,7 @@ EXCESS_THRESHOLD_SOURCE = (
 _SERVING_SIZE_PATTERN = re.compile(
     r"^\s*(?:about\s+|approx\.?\s*)?"
     r"(?:\d+(?:\.\d+)?|\d+\s*/\s*\d+)\s*"
-    r"(?:g|grams?|kg|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?|"
+    r"(?:g|gms?|grams?|kg|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?|"
     r"oz|ounces?|fl\.?\s*oz|cups?|tbsp|tsp|pieces?|packs?|packet(?:s)?|"
     r"cookies?|bars?|slices?|bottles?|cans?|servings?|portions?|"
     r"pouches?|biscuits?|scoops?|containers?|items?|units?)"

@@ -3,13 +3,14 @@ import LabelReviewForm from "./LabelReviewForm";
 import LabelUploadForm from "./LabelUploadForm";
 import NutritionReport from "./NutritionReport";
 import ScanPreferences from "./ScanPreferences";
-import { openCamera, rotatePhoto } from "../../../../food/frontend/src/camera.js";
+import { openCamera } from "../../../../food/frontend/src/camera.js";
 import ProductQuestionAnswer from "./ProductQuestionAnswer";
 import { buildProductQuestionContext } from "./productQuestionContext";
 import { revokeInactiveImagePreviewUrls } from "../../components/imagePreviewUrls.js";
 import Icon from "../../components/ui/Icon";
 import Button from "../../components/ui/Button";
 import { getApiErrorMessage, isAcceptedImage, prepareReviewData } from "./nutritionUtils.js";
+import { EMPTY_CROP, MAX_LABEL_PHOTOS, prepareLabelPhoto, previewCrop } from "./labelPhotos.js";
 import {
   buildLabelCorrections, buildProductAnalysisPayload, getComplianceStatusLabel,
   isRouteUnavailableStatus, normalizeProductAnalysisResponse, toLegacyLabelPayload,
@@ -18,6 +19,10 @@ import "../../styles/label-results.css";
 
 const DEFAULT_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "/api/label").replace(/\/+$/, "");
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const missingLabels = {
+  basis: "measurement basis", nutrition: "nutrition values",
+  ingredients: "ingredient list", serving_size_text: "serving size",
+};
 const packagingLabels = {
   name_of_food: "Product name",
   ingredient_list: "Ingredients",
@@ -53,6 +58,7 @@ function metadata(extraction) {
     processing: extraction.processing ?? null,
     ocr_quality: extraction.ocr_quality ?? null,
     symbol_detection: extraction.symbol_detection ?? null,
+    validation: extraction.validation ?? null,
   };
 }
 
@@ -99,8 +105,9 @@ export default function NutritionWorkspace({
   preferenceNoticeKind,
   isSavingPreferences,
 }) {
-  const [selectedImage, setSelectedImage] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState("");
+  const [photos, setPhotos] = useState([]);
+  const [selected, setSelected] = useState(0);
+  const [showUpload, setShowUpload] = useState(false);
   const [extraction, setExtraction] = useState(null);
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
@@ -108,22 +115,21 @@ export default function NutritionWorkspace({
   const [isBusy, setIsBusy] = useState(false);
   const [scanPhase, setScanPhase] = useState("");
   const [isEditing, setIsEditing] = useState(false);
-  const [manualRotation, setManualRotation] = useState(0);
-  const [detectedRotation, setDetectedRotation] = useState(0);
   const fileInputRef = useRef(null);
+  const replaceFromPicker = useRef(null);
   const closeCamera = useRef(null);
   const resultSectionRef = useRef(null);
   const imagePreviewUrlsRef = useRef(new Set());
   const activeRequest = useRef(null);
   const reportRevision = useRef(0);
   const currentReport = report && (!report.owner || report.owner === accessToken) ? report : null;
+  const visibleReport = showUpload ? null : currentReport;
   const hasPreferences = ["healthConditions", "allergens", "dietaryPreferences", "nutritionGoals"]
     .some((key) => preferences[key]?.length);
-  const rotation = (manualRotation + detectedRotation) % 360;
-
   useEffect(() => {
-    revokeInactiveImagePreviewUrls(imagePreviewUrlsRef.current, previewUrl, (url) => URL.revokeObjectURL(url));
-  }, [previewUrl]);
+    const active = new Set(photos.map(({ url }) => url));
+    revokeInactiveImagePreviewUrls(imagePreviewUrlsRef.current, active, (url) => URL.revokeObjectURL(url));
+  }, [photos]);
 
   useEffect(() => {
     const ownedUrls = imagePreviewUrlsRef.current;
@@ -135,41 +141,63 @@ export default function NutritionWorkspace({
   }, []);
 
   useEffect(() => {
-    if (!currentReport) return;
+    if (!visibleReport) return;
     const results = resultSectionRef.current;
     results?.parentElement.scrollIntoView({ block: "start", behavior: "instant" });
     results?.focus({ preventScroll: true });
-  }, [currentReport]);
+  }, [visibleReport]);
 
-  function selectImage(file) {
+  function selectImages(files, replace) {
     if (isBusy) return;
     setError("");
+    const added = [];
+    const capacity = replace == null ? MAX_LABEL_PHOTOS - photos.length : 1;
+    for (const file of files) {
+      if (!isAcceptedImage(file)) {
+        setError("Choose a JPEG, PNG or WebP photo.");
+        continue;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        setError("Choose photos that are 15 MB or smaller.");
+        continue;
+      }
+      if (added.length >= capacity) {
+        setError("You can scan up to four photos of the same product.");
+        break;
+      }
+      const url = URL.createObjectURL(file);
+      imagePreviewUrlsRef.current.add(url);
+      added.push({ file, url, rotation: 0, crop: EMPTY_CROP });
+    }
+    if (!added.length) return;
+    if (replace == null) {
+      setSelected(photos.length);
+      setPhotos([...photos, ...added]);
+    } else {
+      setSelected(replace);
+      setPhotos([...photos.slice(0, replace), ...added, ...photos.slice(replace + 1)]);
+    }
+  }
+
+  function updatePhoto(changes) {
+    setPhotos((previous) => previous.map((item, index) => index === selected
+      ? { ...item, ...changes, result: null } : item));
+  }
+
+  function resetScan() {
+    setPhotos([]);
+    setSelected(0);
     setExtraction(null);
     setReport(null);
-    setSelectedImage(null);
-    setPreviewUrl("");
-    setManualRotation(0);
-    setDetectedRotation(0);
-    if (!file) return;
-    if (!isAcceptedImage(file)) {
-      setError("Choose a JPEG, PNG or WebP photo.");
-      return;
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setError("Choose a photo that is 15 MB or smaller.");
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    imagePreviewUrlsRef.current.add(url);
-    setPreviewUrl(url);
-    setSelectedImage(file);
+    setError("");
+    setShowUpload(false);
   }
 
   async function analyze(values, source, confirmed, signal) {
     const payload = buildProductAnalysisPayload({
       ...values,
       explanationLevel,
-      labelText: source?.ocr_text?.slice(0, 20000) ?? "",
+      labelText: source?.scan_outcome === "review_required" ? "" : source?.ocr_text?.slice(0, 20000) ?? "",
       extractionMetadata: metadata(source),
       scanPreferences: hasPreferences || preferences.profileLoaded ? preferences : null,
       labelCorrections: confirmed ? buildLabelCorrections(values) : {},
@@ -196,7 +224,7 @@ export default function NutritionWorkspace({
     }
     const result = normalizeProductAnalysisResponse(data);
     return {
-      result, values, confirmed, owner: accessToken, revision: ++reportRevision.current,
+      result, values, confirmed, source, preview: photos[0], owner: accessToken, revision: ++reportRevision.current,
       context: buildProductQuestionContext(payload, result),
     };
   }
@@ -205,50 +233,66 @@ export default function NutritionWorkspace({
     if (activeRequest.current) return;
     const controller = new AbortController();
     activeRequest.current = controller;
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 180_000);
     setRequestError("");
     setIsBusy(true);
     try {
       await task(controller.signal);
     } catch (cause) {
-      if (!controller.signal.aborted) {
+      if (timedOut) {
+        setRequestError("Reading the label took too long. Try cropping the photos or scanning fewer at a time.");
+      } else if (!controller.signal.aborted) {
         setRequestError(cause instanceof TypeError ? "Could not connect to LabelLens. Try again." : cause.message);
       }
     } finally {
+      clearTimeout(timeout);
       if (activeRequest.current === controller) {
         activeRequest.current = null;
-        if (!controller.signal.aborted) setIsBusy(false);
+        if (!controller.signal.aborted || timedOut) setIsBusy(false);
       }
     }
   }
 
   function extractLabel(event) {
     event.preventDefault();
-    if (!selectedImage) return;
+    if (!photos.length) return;
     void runRequest(async (signal) => {
-      setScanPhase("Reading the nutrition and ingredients on your label…");
+      setScanPhase(photos.length === 1 ? "Reading the nutrition and ingredients on your label…"
+        : `Reading and comparing ${photos.length} packaging photos…`);
       const body = new FormData();
-      const image = manualRotation ? await rotatePhoto(selectedImage, manualRotation) : selectedImage;
-      body.append("file", image);
+      for (const photo of photos) body.append("file", await prepareLabelPhoto(photo));
       const data = await readResponse(await fetch(apiBaseUrl + "/extract/label", {
         method: "POST", signal, body,
       }), "Label extraction");
       setExtraction(data);
-      setDetectedRotation(data.processing?.orientation_rotation_degrees ?? 0);
-      if (data.scan_outcome === "insufficient") return;
+      setPhotos((previous) => previous.map((photo, index) => ({ ...photo, result: data.photos?.[index] })));
+      if (data.scan_outcome === "insufficient" || data.validation?.identity_conflict) return;
       setScanPhase("Preparing your nutrition report…");
       const values = prepareReviewData(data);
       setReport(await analyze({
         ...values,
         ingredientsText: data.ingredients === null ? "" : values.ingredientsText,
       }, data, false, signal));
+      setShowUpload(false);
     }, setError);
   }
 
   function saveCorrections(values) {
     return runRequest(async (signal) => {
-      setReport(await analyze(values, extraction, true, signal));
+      const source = visibleReport?.source ?? extraction;
+      const hasValues = [values.productName, values.ingredientsText, values.declaredAllergenText,
+        values.mayContainText, values.brand, values.netQuantity, values.dietaryDeclaration, values.servingsPerPackage,
+        ...Object.values(values.nutrients), ...Object.values(values.additionalNutrients).map(({ value }) => value)]
+        .some((value) => value?.trim());
+      if (!hasValues) throw new Error("Enter a product detail, ingredient or nutrition value to start the analysis.");
+      setReport(await analyze(values, source, true, signal));
       setError("");
       setIsEditing(false);
+      setShowUpload(false);
     }, setEditorError);
   }
 
@@ -257,39 +301,58 @@ export default function NutritionWorkspace({
     setIsEditing(true);
   }
 
-  function showCamera() {
+  function chooseFiles(replace = null) {
+    replaceFromPicker.current = replace;
+    fileInputRef.current?.click();
+  }
+
+  function showCamera(replace) {
     closeCamera.current = openCamera({
       label: true,
-      onPhoto: selectImage,
-      onUpload: () => fileInputRef.current?.click(),
+      onPhoto: (file) => selectImages([file], replace),
+      onUpload: () => chooseFiles(replace),
     });
   }
 
+  const reportSource = visibleReport?.source;
+  const first = visibleReport?.preview && photos.find((photo) => photo.url === visibleReport.preview.url);
+  const missing = (reportSource?.validation?.missing ?? []).map((key) => missingLabels[key]).filter(Boolean);
+  const editorSource = reportSource ?? extraction;
+  const updatedValues = visibleReport?.confirmed ? visibleReport.values : prepareReviewData(editorSource ?? {});
   return (
-    <div className={"label-consumer stack stack--lg" + (currentReport ? " label-consumer--report" : "")}>
-      {currentReport ? (
+    <div className={"label-consumer stack stack--lg" + (visibleReport ? " label-consumer--report" : "")}>
+      {visibleReport ? (
         <>
           <header className="label-result-header">
-            {previewUrl && <div className="label-result-thumbnail">
-              <img src={previewUrl} alt="Scanned package label" style={{ rotate: rotation + "deg" }} />
+            {first && <div className="label-result-thumbnail">
+              <img src={first.url} alt="Scanned package label" style={{
+                rotate: ((first.rotation + (first.result?.rotation ?? 0)) % 360) + "deg",
+                clipPath: previewCrop(first.crop, first.rotation),
+              }} />
             </div>}
             <div className="stack stack--xs label-result-title">
               <h1>{currentReport.result.product_overview?.name || "Label results"}</h1>
-              {extraction?.scan_outcome === "partial" && !currentReport.confirmed &&
-                <p className="small muted">Partial scan. Some label information is unavailable. Review or edit the detected values.</p>}
-              {extraction?.processing?.multiple_table_regions && !currentReport.confirmed &&
-                <p className="small muted">Multiple panels were detected. Upload one package panel for a fuller assessment.</p>}
+              {reportSource?.scan_outcome === "partial" && !currentReport.confirmed &&
+                <p className="small muted">{missing.length ? `Missing from this scan: ${missing.join(", ")}.` : "Some label information is unavailable."} Review the values or add another photo.</p>}
+              {currentReport.result.product_overview?.brand && <p className="small muted">{currentReport.result.product_overview.brand}</p>}
+              {reportSource?.scan_outcome === "review_required" && !currentReport.confirmed &&
+                <p className="small muted">Some readings need review. Compare the detected values with the package.</p>}
+              {reportSource?.processing?.multiple_table_regions && !currentReport.confirmed &&
+                <p className="small muted">More than one nutrition panel is visible. Crop to the panel for this product.</p>}
+              {reportSource?.photos?.some((photo) => photo.error) &&
+                <p className="small muted">A packaging photo could not be processed. Open Add or retake photos to review it.</p>}
             </div>
             <div className="label-result-actions">
               <Button variant="outline" size="sm" onClick={openEditor}>
                 <Icon name="settings" size={16} />
                 Edit Detected Values
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => selectImage(null)}>Scan another label</Button>
+              <Button variant="ghost" size="sm" onClick={() => setShowUpload(true)}>Add or retake photos</Button>
+              <Button variant="ghost" size="sm" onClick={resetScan}>Scan another label</Button>
             </div>
           </header>
           <NutritionReport analysisResult={currentReport.result} servingSize={currentReport.values.servingSize}
-            resultSectionRef={resultSectionRef} />
+            extraction={currentReport.confirmed ? null : reportSource} resultSectionRef={resultSectionRef} />
           <div className="stack stack--xs">
             <PackagingChecks report={currentReport.result.compliance_report} />
             <details className="label-more" key={currentReport.revision}>
@@ -309,15 +372,32 @@ export default function NutritionWorkspace({
           <ScanPreferences preferences={preferences} onChange={onChangeScanPreferences}
             onSave={onSavePreferences} signedIn={Boolean(accessToken)} saving={isSavingPreferences}
             notice={preferenceNotice} noticeKind={preferenceNoticeKind} busy={isBusy} />
-          <LabelUploadForm fileInputRef={fileInputRef} selectedImage={selectedImage} previewUrl={previewUrl}
-            uploadError={error} isUploading={isBusy && !isEditing} scanPhase={scanPhase} onSelectImage={selectImage}
+          {currentReport && <Button variant="ghost" size="sm" disabled={isBusy} onClick={() => setShowUpload(false)}>Back to results</Button>}
+          <LabelUploadForm fileInputRef={fileInputRef} photos={photos} selected={selected} onSelectPhoto={setSelected}
+            uploadError={error} isUploading={isBusy && !isEditing} scanPhase={scanPhase} onSelectImages={(files) => {
+              const replace = replaceFromPicker.current;
+              replaceFromPicker.current = null;
+              selectImages(files, replace);
+            }}
+            onPickFiles={() => chooseFiles()} onDropFiles={(files) => selectImages(files)}
             onSubmit={extractLabel} onManualEntry={openEditor} onCamera={showCamera}
-            onRotate={() => { setManualRotation((rotation + 90) % 360); setDetectedRotation(0); }}
-            rotation={rotation} insufficient={extraction?.scan_outcome === "insufficient"} hasPreferences={hasPreferences} />
+            onRotate={() => {
+              const photo = photos[selected];
+              updatePhoto({ rotation: (photo.rotation + (photo.result?.rotation ?? 0) + 90) % 360, crop: EMPTY_CROP });
+            }}
+            onCrop={(crop) => {
+              const photo = photos[selected];
+              updatePhoto({ crop, rotation: (photo.rotation + (photo.result?.rotation ?? 0)) % 360 });
+            }}
+            onRemove={() => {
+              setPhotos(photos.filter((_, index) => index !== selected));
+              setSelected(Math.max(0, Math.min(selected, photos.length - 2)));
+            }}
+            extraction={extraction} hasPreferences={hasPreferences} />
         </>
       )}
       {isEditing && (
-        <LabelReviewForm values={currentReport?.confirmed ? currentReport.values : prepareReviewData(extraction ?? {})}
+        <LabelReviewForm values={updatedValues} extraction={editorSource}
           isSaving={isBusy} error={editorError} onSave={saveCorrections} onClose={() => setIsEditing(false)} />
       )}
     </div>

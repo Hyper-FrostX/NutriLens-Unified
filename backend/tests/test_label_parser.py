@@ -102,6 +102,7 @@ def test_parser_marks_all_extracted_nutrients_for_review_without_confidence():
         "protein_g",
         "fiber_g",
         "salt_g",
+        "cholesterol_mg",
         "ingredients",
         "allergens",
         "may_contain",
@@ -246,6 +247,54 @@ def test_parser_distinguishes_added_sugar_and_supports_per_100_ml():
     assert result["nutrients"]["added_sugar_g"]["value"] == 4
     assert result["nutrients"]["sodium_mg"]["unit"] == "mg"
     assert result["nutrients"]["saturated_fat_g"]["unit"] == "g"
+
+
+def test_parser_preserves_two_bases_percentages_and_qualified_amounts():
+    data = parse_label_text(
+        "Per 100 mL | Per Serving (25 mL) | % RDA\n"
+        "DietaryFibre(g) 2,5 0.625 4%\n"
+        "Sodium(mg) <10 <2.5 1%\n"
+        "Cholesterol 500 µg 125 µg\n"
+        "Salt (g) 0.5 2%\n"
+        "Brand: Orchard\nNet quantity 200 mL\nServings per package 8\n"
+    )
+    first, second = data["nutrition_columns"]
+    assert (first["basis"], second["basis"]) == ("per_100ml", "per_serving")
+    assert first["nutrients"]["fiber_g"]["value"] == 2.5
+    assert second["nutrients"]["fiber_g"]["value"] == .625
+    assert first["nutrients"]["fiber_g"]["daily_value_percent"] == 4
+    assert second["nutrients"]["sodium_mg"]["limit"] == 2.5
+    assert first["nutrients"]["sodium_mg"]["value"] is None
+    assert second["nutrients"]["cholesterol_mg"]["unit"] == "µg"
+    assert first["nutrients"]["salt_g"]["value"] is None
+    assert data["brand"]["value"] == "Orchard"
+    assert data["net_quantity"]["value"] == "200 mL"
+    assert data["servings_per_package"]["value"] == "8"
+
+
+def test_parser_keeps_inconsistent_amounts_and_inline_allergen_evidence():
+    data = parse_label_text(
+        "Per 100 g\nTotal Sugars 16 g\nAdded Sugars 21 g\nTrans Fat (g) trace\n"
+        "Ingredients: oats; spice mix [cumin, pepper (black)]; milk solids. Contains milk. May contain soy.\n"
+        "Net Wt: 200 g\nBest Before: 2028"
+    )
+    assert data["nutrients"]["sugar_g"]["value"] is None
+    assert data["nutrients"]["sugar_g"]["detected_value"] == 16
+    assert data["nutrients"]["trans_fat_g"]["qualifier"] == "trace"
+    assert data["ingredients"] == ["oats", "spice mix [cumin, pepper (black)]", "milk solids."]
+    assert data["allergens"]["value"] == ["milk"]
+    assert data["may_contain"]["value"] == ["soy"]
+
+
+def test_parser_preserves_calories_with_a_separate_fat_calorie_printing():
+    data = parse_label_text(
+        "Amount per serving\n8 Servings per container\n| Calories 140 Calories from Fat 30\n"
+        "Percent column starts here\n% Daily Value\n| _Sodium 50mg 2%\nTotal Fat 1g 00"
+    )
+    assert data["nutrients"]["energy_kcal"]["value"] == 140
+    assert data["nutrients"]["sodium_mg"]["value"] == 50
+    assert data["nutrients"]["total_fat_g"]["value"] == 1
+    assert data["servings_per_package"]["value"] == "8"
 
 
 def test_parser_leaves_ambiguous_basis_and_wrong_added_sugar_unit_unresolved():

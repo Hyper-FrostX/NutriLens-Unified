@@ -1,5 +1,42 @@
 # LabelLens integration and verification
 
+## Packaging photo repair
+
+Verified on Windows on November 29, 2026 against the fetched `3e91fb6` baseline. The standard gateway runs at `http://127.0.0.1:8000` with the normal application database and the existing CUDA inference configuration. A second gateway used CPU inference, a separate SQLite state directory, and blocked non-loopback Python DNS and socket connections. Chrome sent internet traffic to an unreachable proxy on both walkthroughs.
+
+The baseline public homepage, label health endpoint, and control multipart upload returned HTTP 200. The baseline browser walkthrough completed with zero console errors. The failures reproduced on harder packaging were extraction failures. The two-panel cereal photograph returned a couple of values without an attributable basis, the older parser missed cholesterol and tabular values it could not safely associate, and the clear control label lost its prominent product name. Rescanning from the existing upload control replaced the previous image. Tesseract launched twice per full OCR pass, and deskew rotated tilted pixels further from horizontal. The HTTP suite also still expected the pre-PWA page title after the PWA change renamed it to NutriLens.
+
+The label endpoint now accepts up to four repeated `file` parts, 15 MB each. It merges compatible readings by basis and retains conflicting readings with photo indices. Numeric checks preserve source evidence and leave unresolved amounts blank. Missing information, unreadable labels, and fields that require review have separate outcomes. The report uses the existing deterministic rules and requires usable sugars, sodium and saturated fat for an OCR-derived score. Ingredients, declared allergens, precautionary allergens and the user's profile feed the existing rule engine. Gemini image processing is restricted to explicit, configured single-photo API requests.
+
+| Verification | Result |
+| --- | --- |
+| Label backend, OCR, parser, knowledge base, personalization, persistence and installer | 402 passed. The existing Starlette test-client deprecation warning appeared. |
+| Food Scan backend | 304 passed, including 737 passing subtests. |
+| Frontend | 42 passed. Oxlint and the Vite production build passed. |
+| Python lint | Ruff passed for the label backend and the updated integration and evaluation scripts. |
+| Unified HTTP | 8 passed on port 8000 and 8 passed on the offline CPU listener. The suite covered both health namespaces, CORS, invalid uploads, conflicting photos, duplicate photos, rotated nutrition panels, report corrections, history, comparable alternatives, PWA assets and concurrent meal inference. |
+| Chrome 158 | Both gateways passed with zero browser console errors. The walkthrough tested 360, 390, 430, 768 and 1414 CSS px, both themes, camera simulation, multi-image upload, cropping, removing a photo, partial recovery, corrections, personalization, grounded Q&A and the six report sections in order. |
+| Physical webcam | Chrome opened the integrated 1280 px camera and produced a capture preview in both scanners. The repeatable OCR and meal-inference tests used fixture-backed simulated captures. |
+
+Food Scan identified Idli and displayed 132 kcal for two pieces. The mixed-plate review saved three of four proposals. The label control produced a score of 51 and recalculated to 63 after correction. The label walkthrough also verified ingredient evidence, a verified additive, allergen and health preferences, and an unavailable score when the nutrition basis was missing. The final port 8000 walkthrough added two consecutive simulated camera captures to a scan and read 310 kcal and 629 mg sodium per serving from the real noodle package. It displayed the missing ingredient list on that partial report. Both gateway logs were free of unexpected backend errors. Git verifies preservation of Food Scan sources, weights, and the PWA manifest and service worker. The inference ZIP SHA-256 is `600eb20d4ee0b7cbe41196f7f9710a886476a5be2a436ddbab28551ce1217bc`.
+
+### Changed files
+
+- Label API and schema in `backend/main.py` and `backend/app/schemas/product_analysis.py`.
+- OCR and extraction in `backend/app/services/label_ocr.py`, `image_intelligence.py`, `label_parser.py`, `label_extraction.py` and `nutrition_table_ocr.py`.
+- Label analysis and evidence in `backend/app/services/label_compliance.py`, `nutrition.py`, `nutrition_intelligence.py`, `personalized_suitability.py` and `product_analysis.py`.
+- Label UI in `frontend/src/features/nutrition/LabelUploadForm.jsx`, `LabelReviewForm.jsx`, `NutritionWorkspace.jsx`, `NutritionReport.jsx`, `labelPhotos.js`, `nutritionUtils.js` and `productAnalysisUtils.js`. Supporting styles and component utilities are in `frontend/src/styles/label-results.css`, `frontend/src/components/imagePreviewUrls.js` and `frontend/src/components/imageProcessingDisclosureText.js`.
+- Regression tests in `backend/tests/test_api.py`, `test_image_intelligence.py`, `test_label_ocr.py` and `test_label_parser.py`, `tests/browser_walkthrough.mjs`, `tests/test_unified_http.py`, and the local benchmark in `tests/evaluate_label_ocr.py` and `tests/fixtures/label-ocr-holdout.json`.
+- Usage and evidence in `README.md`, `docs/VERIFICATION.md` and `docs/LABEL-OCR-ACCURACY.md`.
+
+Run the production build from the project root with the existing Windows startup command.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start_windows.ps1
+```
+
+The benchmark describes how the photos were annotated, which measurements improved, and where the scanner still needs review. [OCR accuracy results](LABEL-OCR-ACCURACY.md)
+
 ## Self-contained Git checkout
 
 The Windows CPU check used a fresh snapshot of the staged Git files. It began with no Python environments, frontend dependencies, build output, databases, or extracted weights. The installer retrieved Python and npm dependencies and extracted the models from the checked-in ZIP. The four weight sizes and SHA-256 digests matched the embedded and repository manifests. Installer tests cover reuse, repair, missing and corrupt ZIPs, and a mismatched archive manifest.

@@ -69,6 +69,7 @@ def _assessment(
 def _label_text(data: Any) -> str:
     sections = [
         data.label_text or "",
+        getattr(data, "dietary_declaration", None) or "",
         data.ingredients_text or "",
         " ".join(data.ingredients or []),
         " ".join(data.allergens or []),

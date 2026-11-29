@@ -251,8 +251,10 @@ def test_label_extraction_keeps_ocr_evidence_and_attaches_vision_candidates(
         },
     )
 
+    local = client.post("/extract/label", files={"file": ("label.png", _png_image_bytes(), "image/png")})
+    assert local.json()["vision_provider"] == "rule_based"
     response = client.post(
-        "/extract/label",
+        "/extract/label?use_vision=true",
         files={"file": ("label.png", _png_image_bytes(), "image/png")},
     )
 

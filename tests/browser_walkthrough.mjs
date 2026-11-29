@@ -95,7 +95,7 @@ try {
     await waitFor(selector, "Boolean(document.querySelector(" + JSON.stringify(selector) + "))");
     const { root } = await cdp("DOM.getDocument");
     const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector });
-    await cdp("DOM.setFileInputFiles", { nodeId, files: [file] });
+    await cdp("DOM.setFileInputFiles", { nodeId, files: Array.isArray(file) ? file : [file] });
   };
   const screenshot = async (name, fullPage = false) => {
     await delay(320);
@@ -469,6 +469,48 @@ try {
   assert.match(unavailable, /120 mg\s+Unable to assess/);
   assert.match(unavailable, /Allergen assessment is unavailable/);
   checks.manualEntryWithoutBasis = true;
+
+  await action("Scan another label");
+  await upload('.label-app input[type="file"]', [resolve("tests/fixtures/packaged-label.png"), resolve(fixtures, "checkerboard.jpg")]);
+  await action("Photo 1");
+  await evaluate('document.querySelector(".label-crop summary").click()');
+  await setValue('.label-crop input[type="range"]', "1");
+  assert.match(await evaluate('document.querySelector(".label-upload-preview img").style.clipPath'), /1%/);
+  await screenshot("label-multiple-photos-crop");
+  await action("Analyze Food Label");
+  await waitFor("multi-photo label report", 'Boolean(document.querySelector(".label-report .health-score-ring"))');
+  assert.equal((await latestLabelResult()).nutrition.health_score.score, initial.nutrition.health_score.score);
+  await action("Add or retake photos");
+  await action("Photo 2");
+  await action("Remove Photo");
+  assert.equal(await evaluate('document.querySelectorAll(".label-photo-tabs button").length'), 0);
+  await action("Back to results");
+  checks.multiPhotoCropAndRecovery = true;
+
+  await action("Add or retake photos");
+  await mockCamera(resolve("tests/fixtures/packaged-label.png"));
+  for (let index = 2; index <= 3; index += 1) {
+    await action("Take Another Photo");
+    await waitFor("sequential label camera video", 'document.querySelector(".scan-camera video")?.videoWidth > 0');
+    await action("Capture Photo");
+    await action("Use Photo");
+    await action("Photo " + index);
+  }
+  assert.equal(await evaluate('document.querySelectorAll(".label-photo-tabs button").length'), 3);
+  checks.sequentialLabelCaptures = true;
+
+  if (process.env.LABELLENS_REAL_NOODLES) {
+    await cdp("Emulation.clearDeviceMetricsOverride");
+    await cdp("Page.navigate", { url: base + "/label-scanning" });
+    await upload('.label-app input[type="file"]', resolve(process.env.LABELLENS_REAL_NOODLES));
+    await action("Analyze Food Label");
+    await waitFor("real noodle label report", 'document.querySelector(".label-report")?.innerText.includes("629 mg")');
+    const real = await latestLabelResult();
+    assert.equal(real.nutrition.basis, "per_serving");
+    assert.equal(real.nutrition.additional_nutrients.energy_kcal.value, 310);
+    assert.match(await evaluate('document.querySelector(".label-result-header").innerText'), /ingredient list/i);
+    checks.realNoodleLabel = { basis: "per_serving", energy: 310, sodium: 629, partial: true };
+  }
 
   if (process.env.LABELLENS_REAL_LABEL) {
     await cdp("Emulation.clearDeviceMetricsOverride");

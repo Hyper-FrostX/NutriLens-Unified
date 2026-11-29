@@ -30,7 +30,7 @@ _CANONICAL_FIELDS = (
     "sodium",
 )
 _SERVING_PATTERN = re.compile(
-    r"(?P<amount>\d+(?:[.,]\d+)?)\s*(?P<unit>kg|g|ml|l|grams?|milliliters?|millilitres?|liters?|litres?)\b",
+    r"(?P<amount>\d+(?:[.,]\d+)?)\s*(?P<unit>kg|g|gms?|ml|l|grams?|milliliters?|millilitres?|liters?|litres?)\b",
     re.IGNORECASE,
 )
 
@@ -38,10 +38,12 @@ _SERVING_PATTERN = re.compile(
 def _convert_unit(value: float, unit: str | None, expected: str) -> float | None:
     if not math.isfinite(value) or value < 0 or not unit:
         return None
-    normalized = unit.casefold().replace(" ", "")
+    normalized = unit.casefold().replace(" ", "").replace("μ", "µ")
     conversions = {
         ("mg", "g"): 0.001,
         ("g", "mg"): 1000.0,
+        ("µg", "mg"): .001,
+        ("µg", "g"): .000001,
         ("kj", "kcal"): 1 / 4.184,
     }
     if normalized == expected:
@@ -85,7 +87,7 @@ def _serving_amount(text: str | None) -> tuple[float, str] | None:
     unit = match.group("unit").casefold()
     if unit in {"kg"}:
         return amount * 1000, "per_100g"
-    if unit in {"g", "gram", "grams"}:
+    if unit in {"g", "gm", "gms", "gram", "grams"}:
         return amount, "per_100g"
     if unit in {"l", "liter", "liters", "litre", "litres"}:
         return amount * 1000, "per_100ml"

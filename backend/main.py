@@ -1,6 +1,7 @@
 
 import math
 import os
+from hashlib import sha256
 from typing import Any, Literal
 
 from fastapi import (
@@ -62,12 +63,14 @@ from app.services.gemini_vision import (
 from app.services.ingredient_analysis import analyze_ingredients
 from app.services.label_analysis import analyze_label
 from app.services.label_compliance import analyze_label_compliance
+from app.services.label_extraction import merge_image_data, validate_extraction
 from app.services.label_parser import parse_label_text, split_ingredients_text
 from app.services.nutrition import analyze_nutrition
 from app.services.product_analysis import analyze_product, answer_product_question
 from app.services.product_assistant import ask_product_question
 
 MAX_IMAGE_UPLOAD_BYTES = 15 * 1024 * 1024
+MAX_LABEL_IMAGES = 4
 MAX_INGREDIENT_TEXT_LENGTH = 10_000
 MAX_INGREDIENT_LIST_ITEMS = 500
 request_rate_limiter = RequestRateLimiter(load_rate_limit_policies())
@@ -469,49 +472,9 @@ def read_scan_history_item(
     return scan
 
 
-@app.post(
-    "/extract/label",
-    description=(
-        "Extract label text, candidate nutrition fields, and food suggestions "
-        "from one local image upload. Maximum upload size is 15 MB."
-    ),
-)
-async def extract_label_endpoint(
-    request: Request,
-    file: UploadFile = File(...),
-    session: Session | None = Depends(get_optional_db),
-):
-    enforce_request_rate_limit(request, "extract_label")
-    image_bytes = await file.read(MAX_IMAGE_UPLOAD_BYTES + 1)
-    if len(image_bytes) > MAX_IMAGE_UPLOAD_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail="Image exceeds the 15 MB upload limit.",
-        )
-
+async def _extract_uploaded_photo(image_bytes):
     try:
-        await run_in_threadpool(label_ocr.validate_image, image_bytes)
-    except label_ocr.UnsupportedImageFormatError as error:
-        raise HTTPException(status_code=415, detail=str(error)) from error
-    except label_ocr.ImageTooLargeError as error:
-        raise HTTPException(status_code=413, detail=str(error)) from error
-    except label_ocr.InvalidImageError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
-
-    try:
-        image_data = await run_in_threadpool(
-            label_ocr.extract_image_data,
-            image_bytes,
-        )
-        vision_result = None
-        if (
-            get_gemini_api_key()
-            and os.environ.get("DISABLE_GEMINI_VISION", "").casefold() != "true"
-        ):
-            vision_result = await run_in_threadpool(
-                extract_label_with_vision,
-                image_bytes,
-            )
+        return await run_in_threadpool(label_ocr.extract_image_data, image_bytes)
     except label_ocr.UnsupportedImageFormatError as error:
         raise HTTPException(status_code=415, detail=str(error)) from error
     except label_ocr.ImageTooLargeError as error:
@@ -521,17 +484,62 @@ async def extract_label_endpoint(
     except label_ocr.OCRServiceError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
+
+@app.post(
+    "/extract/label",
+    description="Extract evidence from up to four packaging photos. Repeat the file part for each photo (15 MB each).",
+)
+async def extract_label_endpoint(
+    request: Request,
+    file: list[UploadFile] = File(...),
+    use_vision: bool = False,
+    session: Session | None = Depends(get_optional_db),
+):
+    enforce_request_rate_limit(request, "extract_label")
+    if len(file) > MAX_LABEL_IMAGES:
+        raise HTTPException(status_code=422, detail="Choose up to four photos of one package.")
+
+    seen = {}
+    images = []
+    photos = []
+    vision_result = None
+    for index, upload in enumerate(file, 1):
+        photo = {"index": index, "name": (upload.filename or "Photo")[:200]}
+        photos.append(photo)
+        image_bytes = await upload.read(MAX_IMAGE_UPLOAD_BYTES + 1)
+        try:
+            if len(image_bytes) > MAX_IMAGE_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="Image exceeds the 15 MB upload limit.")
+            digest = sha256(image_bytes).digest()
+            if digest in seen:
+                photo["duplicate_of"] = seen[digest]
+                continue
+            data = await _extract_uploaded_photo(image_bytes)
+        except HTTPException as error:
+            if len(file) == 1:
+                raise
+            photo.update(error=error.detail, status_code=error.status_code)
+            continue
+        seen[digest] = index
+        data["parsed_label"] = data.get("parsed_label") or parse_label_text(data["ocr_text"])
+        images.append((index, data))
+        photo["rotation"] = data["processing"].get("orientation_rotation_degrees", 0)
+        if (
+            len(file) == 1 and use_vision and get_gemini_api_key()
+            and os.environ.get("DISABLE_GEMINI_VISION", "").casefold() != "true"
+        ):
+            vision_result = await run_in_threadpool(extract_label_with_vision, image_bytes)
+    if not images:
+        code = photos[0].get("status_code", 400)
+        raise HTTPException(status_code=code, detail=photos[0].get("error", "Add a readable packaging photo."))
+
+    image_data = merge_image_data(images)
     ocr_text = image_data["ocr_text"]
-    parsed = image_data.get("parsed_label") or parse_label_text(ocr_text)
-    nutrient_count = sum(item["value"] is not None for item in parsed["nutrients"].values())
-    ingredients_available = bool(parsed.get("ingredients"))
-    usable = nutrient_count or ingredients_available or any(
-        (parsed.get(field) or {}).get("value") for field in ("allergens", "may_contain")
-    )
-    parsed["scan_outcome"] = (
-        "successful" if nutrient_count >= 7 and parsed["basis"] and ingredients_available
-        else "partial" if usable else "insufficient"
-    )
+    parsed = image_data["parsed_label"]
+    parsed["scan_outcome"], parsed["validation"] = validate_extraction(parsed, image_data)
+    if any(photo.get("error") for photo in photos) and parsed["scan_outcome"] == "successful":
+        parsed["scan_outcome"] = "partial"
+    parsed["photos"] = photos
     parsed.update(
         {
             "raw_ocr_text": image_data["raw_ocr_text"],
@@ -543,25 +551,13 @@ async def extract_label_endpoint(
             "ocr_passes": image_data["ocr_passes"],
         }
     )
+    knowledge_records = IngredientKnowledgeRepository.load_catalog(session) if session is not None else None
     parsed["compliance_report"] = analyze_label_compliance(
-        ocr_text,
-        extraction_metadata=image_data,
-        knowledge_records=(
-            IngredientKnowledgeRepository.load_catalog(session)
-            if session is not None
-            else None
-        ),
+        ocr_text, extraction_metadata=image_data, knowledge_records=knowledge_records,
     )
-    ingredient_target = parsed.get("ingredients") or parsed.get("ingredients_text")
-    parsed["additive_analysis"] = detect_additives(ingredient_target)
-    knowledge_records = (
-        IngredientKnowledgeRepository.load_catalog(session)
-        if session is not None
-        else None
-    )
+    ingredient_target = parsed.get("ingredients")
     extracted_ingredients = parsed.get("ingredients")
-    if extracted_ingredients is None and parsed.get("ingredients_text") is not None:
-        extracted_ingredients = split_ingredients_text(parsed["ingredients_text"])
+    parsed["additive_analysis"] = detect_additives(ingredient_target)
     parsed["ingredient_analysis"] = analyze_ingredients(
         extracted_ingredients,
         ingredients_available=ingredient_target is not None,

@@ -40,6 +40,10 @@ function splitDeclarationText(text) {
 
 export function buildProductAnalysisPayload({
   productName,
+  brand = "",
+  dietaryDeclaration = "",
+  netQuantity = "",
+  servingsPerPackage = "",
   declaredAllergenText = "",
   ingredientsText,
   mayContainText,
@@ -61,6 +65,10 @@ export function buildProductAnalysisPayload({
 }) {
   const payload = {
     product_name: productName.trim() || null,
+    ...Object.fromEntries(Object.entries({
+      brand, dietary_declaration: dietaryDeclaration, net_quantity: netQuantity,
+      servings_per_package: servingsPerPackage,
+    }).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.trim()])),
     label_text: labelText.trim() || null,
     product_category: productCategory,
     label_corrections: labelCorrections,

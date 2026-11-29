@@ -1089,11 +1089,14 @@ def _nutrition_information(
             }
         )
 
-    parsed_values = {
-        item["nutrient"]: item["value"]
-        for item in entries
-        if item["value"] is not None
-    }
+    mass_factors = {"g": 1, "mg": .001, "µg": .000001}
+    parsed_values = {}
+    for name, item in nutrients.items():
+        value, factor = item.get("value"), mass_factors.get(item.get("unit"))
+        if value is None:
+            value = item.get("detected_value")
+        if value is not None and factor is not None:
+            parsed_values[name] = value * factor
     inconsistencies = []
     total_sugar = parsed_values.get("sugar_g")
     added_sugar = parsed_values.get("added_sugar_g")
@@ -1450,7 +1453,7 @@ def analyze_label_compliance(
     for nutrient in nutrition_report["nutrients"]:
         original_field = original_nutrients.get(nutrient["nutrient"], {})
         nutrient["original_ocr_value"] = (
-            original_field.get("value") if isinstance(original_field, dict) else None
+            original_field.get("detected_value", original_field.get("value")) if isinstance(original_field, dict) else None
         )
         nutrient["correction_applied"] = nutrient["nutrient"] in corrected_nutrients
     vegetarian_report = _vegetarian_information(

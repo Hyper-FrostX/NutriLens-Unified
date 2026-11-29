@@ -124,6 +124,29 @@
     object-fit: contain;
   }
 
+  .label-photo-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+  }
+
+  .label-photo-tabs [aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); }
+
+  .label-crop summary { cursor: pointer; }
+
+  .label-crop fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    align-items: center;
+    gap: .5rem 1rem;
+    border: 0;
+    padding: .65rem 0 0;
+    margin: 0;
+  }
+
+  .label-crop label { display: grid; }
+  .label-crop input { width: 100%; accent-color: var(--brand); }
+
   .label-result-header {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;

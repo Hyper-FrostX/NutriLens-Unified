@@ -108,6 +108,7 @@ def read_table(image, edges, origin, original, read_column):
         bases = [basis for basis, pattern in _BASIS_PATTERNS.items() if pattern.search(header)]
         if len(bases) == 1:
             candidates[bases[0]] = [(header, headers[0] + headers[1], columns[1], bounds[1], 1)]
+    recovered = []
     for basis in ("per_100g", "per_100ml", "per_serving"):
         if len(candidates.get(basis, [])) != 1:
             continue
@@ -167,5 +168,9 @@ def read_table(image, edges, origin, original, read_column):
         text = "\n".join(text_rows)
         parsed = parse_label_text(text)
         if sum(field["value"] is not None for field in parsed["nutrients"].values()) >= 2:
-            return parsed, text, evidence
+            recovered.append((parsed, text, evidence))
+    if recovered:
+        primary, text, evidence = recovered[0]
+        primary["nutrition_columns"] = [column for parsed, _, _ in recovered for column in parsed["nutrition_columns"]]
+        return primary, text, evidence
     return None

@@ -4,10 +4,12 @@ import os
 import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from pathlib import Path
 
 import httpx
 import pytest
+from PIL import Image, ImageDraw, ImageFont
 
 LABEL_PNG = Path(__file__).parent / "fixtures" / "packaged-label.png"
 BASE = os.environ.get("LABELLENS_TEST_URL", "http://127.0.0.1:8000")
@@ -21,7 +23,7 @@ def client():
 
 def test_public_homepage_and_spa_routes(client):
     home = client.get("/")
-    assert home.status_code == 200 and "<title>LabelLens</title>" in home.text
+    assert home.status_code == 200 and "<title>NutriLens</title>" in home.text
     assert home.headers["content-type"].startswith("text/html")
     assert home.headers["cache-control"] == "no-cache"
     assert "data-unified" in home.text
@@ -50,6 +52,11 @@ def test_frontend_assets_and_favicon(client):
     assert legacy.history and legacy.history[-1].headers["location"] == "/favicon.svg"
     assert client.head("/favicon.ico", follow_redirects=True).status_code == 200
     assert client.get("/samples/thali.jpg").headers["content-type"] == "image/jpeg"
+    manifest = client.get("/manifest.webmanifest")
+    assert manifest.json()["name"] == "NutriLens"
+    assert manifest.headers["content-type"].startswith("application/manifest+json")
+    worker = client.get("/sw.js")
+    assert worker.is_success and worker.headers["service-worker-allowed"] == "/"
     for missing in ("/assets", "/assets/missing.js", "/samples/missing.jpg", "/missing.css"):
         assert client.get(missing).status_code == 404
 
@@ -85,6 +92,15 @@ def test_upload_errors_keep_service_validation(client):
         response = client.post(route, files={field: upload})
         assert response.status_code == status
         assert f"{limit} MB" in response.json()["detail"]
+
+
+def test_label_preflight_uses_configured_origin(client):
+    route = "/api/label/extract/label"
+    headers = {"Origin": BASE, "Access-Control-Request-Method": "POST"}
+    allowed = client.options(route, headers=headers)
+    assert allowed.is_success and allowed.headers["access-control-allow-origin"] == BASE
+    rejected = client.options(route, headers={**headers, "Origin": "https://example.com"})
+    assert "access-control-allow-origin" not in rejected.headers
 
 
 def test_label_ocr_rule_analysis_and_history(client):
@@ -180,3 +196,45 @@ def test_two_food_scans_can_finish_concurrently(client):
         assert draft["items"] and client.get(draft["image_url"]).is_success
         assert draft["model_versions"]["classification"].startswith("mobilenet_v3_large:")
         assert draft["model_versions"]["detection"].endswith("food-region-yolov8n.pt")
+
+
+def test_multiple_label_photos_keep_source_evidence_and_withhold_conflicts(client):
+    def encode(image):
+        content = BytesIO()
+        image.save(content, format="PNG")
+        return content.getvalue()
+
+    with Image.open(LABEL_PNG) as fixture:
+        ingredients = encode(fixture.crop((45, 132, 1240, 247)))
+        panel = encode(fixture.crop((40, 255, 930, 735)).rotate(90, expand=True))
+
+    conflicting_panel = Image.new("RGB", (900, 400), "white")
+    ImageDraw.Draw(conflicting_panel).multiline_text(
+        (20, 20), "Nutrition Information Per 100 g\nSodium 120 mg\nProtein 6 g\nTotal Sugars 28 g",
+        fill="black", font=ImageFont.load_default(size=42), spacing=20,
+    )
+    files = [("file", (name, image, "image/png")) for name, image in (
+        ("ingredients.png", ingredients), ("panel.png", panel), ("duplicate.png", panel),
+        ("conflicting.png", encode(conflicting_panel)),
+    )]
+    response = client.post("/api/label/extract/label", files=files)
+    response.raise_for_status()
+    evidence = response.json()
+    assert evidence["scan_outcome"] == "review_required"
+    assert evidence["photos"][1]["rotation"] == 90
+    assert evidence["photos"][2]["duplicate_of"] == 2
+    assert "wheat flour" in [item.lower() for item in evidence["ingredients"]]
+    assert evidence["nutrients"]["sodium_mg"]["value"] is None
+    conflict = next(item for item in evidence["conflicts"] if item["field"] == "nutrients.sodium_mg")
+    assert conflict["basis"] == "per_100g"
+    assert {(item["value"], item["source_image"]) for item in conflict["alternatives"]} == {(820, 2), (120, 4)}
+    analysis = client.post("/api/label/analyze/product", json=evidence)
+    analysis.raise_for_status()
+    assert analysis.json()["nutrition"]["health_score"]["score"] is None
+    evidence.update(
+        sodium_mg=120, sodium_unit="mg", sugar_g=28, sugar_unit="g",
+        saturated_fat_g=11, saturated_fat_unit="g", corrections_confirmed=True,
+    )
+    corrected = client.post("/api/label/analyze/product", json=evidence)
+    corrected.raise_for_status()
+    assert corrected.json()["nutrition"]["health_score"]["score"] is not None

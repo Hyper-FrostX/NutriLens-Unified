@@ -4,6 +4,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.schemas.personalized_analysis import _NUTRIENT_UNITS
 from app.schemas.product_analysis import ProductAnalysisInput
 from app.services.additive_detector import detect_additives
 from app.services.food_scoring import build_food_scores
@@ -12,7 +13,10 @@ from app.services.ingredient_analysis import (
 )
 from app.services.label_analysis import analyze_label
 from app.services.label_parser import split_ingredients_text
-from app.services.nutrition_intelligence import build_nutrition_intelligence
+from app.services.nutrition_intelligence import (
+    _convert_unit,
+    build_nutrition_intelligence,
+)
 from app.services.personalized_analysis import analyze_personalized_label
 from app.services.personalized_suitability import evaluate_product_suitability
 
@@ -843,11 +847,23 @@ def analyze_product(
     current_user=None,
     stored_products: Sequence = (),
 ) -> dict:
-    general = analyze_label(data, knowledge_records=knowledge_records)
     ingredient_items = _ingredient_items(data)
-    ingredients_available = (
-        data.ingredients is not None or data.ingredients_text is not None
-    )
+    ingredients_available = ingredient_items is not None
+    reported = {}
+    updates = {}
+    for name, unit_field in _NUTRIENT_UNITS.items():
+        value, unit = getattr(data, name), getattr(data, unit_field)
+        if value is None:
+            continue
+        reported[name] = {"value": value, "unit": unit}
+        expected = "mg" if name == "sodium_mg" else "g"
+        normalized = _convert_unit(value, unit, expected)
+        if normalized is not None:
+            updates.update({name: normalized, unit_field: expected})
+    if not ingredients_available:
+        updates["ingredients_text"] = None
+    analysis_input = data.model_copy(update=updates)
+    general = analyze_label(analysis_input, knowledge_records=knowledge_records)
     ingredient_analysis = general["ingredient_analysis"]
     additive_analysis = detect_additives(ingredient_items)
 
@@ -903,10 +919,19 @@ def analyze_product(
         if value is None
     )
     health_score = general["health_score"]
+    validation = (data.extraction_metadata or {}).get("validation")
+    if isinstance(validation, dict) and (
+        validation.get("score_ready") is False and not data.corrections_confirmed
+        or health_score["data_completeness"]["assessed"] < health_score["data_completeness"]["total"]
+    ):
+        health_score.update(
+            status="unavailable", score=None, factors=[],
+            explanation="Verify the nutrition readings before using a health score.",
+        )
     profile_result = (
         analyze_personalized_label(
             current_user,
-            data,
+            analysis_input,
             knowledge_records=knowledge_records,
             scan_preferences=data.scan_preferences,
         )
@@ -1008,11 +1033,15 @@ def analyze_product(
         )
 
     return {
-        "product": {"name": data.product_name},
+        "product": {
+            "name": data.product_name, "brand": data.brand, "net_quantity": data.net_quantity,
+            "dietary_declaration": data.dietary_declaration, "servings_per_package": data.servings_per_package,
+        },
         "nutrition": {
             "basis": general["basis"],
             "excess_nutrients": general["excess_nutrients"],
             "health_score": health_score,
+            "reported_nutrients": reported,
             "additional_nutrients": {
                 name: nutrient.model_dump()
                 for name, nutrient in data.additional_nutrients.items()

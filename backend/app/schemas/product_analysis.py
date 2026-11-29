@@ -2,7 +2,7 @@ import json
 import math
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.personalized_analysis import PersonalizedAnalysisInput
 from app.schemas.profile import (
@@ -34,6 +34,10 @@ class ScanPreferences(BaseModel):
 
 class ProductAnalysisInput(PersonalizedAnalysisInput):
     product_name: str | None = Field(default=None, max_length=200)
+    brand: str | None = Field(default=None, max_length=120)
+    dietary_declaration: str | None = Field(default=None, max_length=100)
+    net_quantity: str | None = Field(default=None, max_length=60)
+    servings_per_package: str | None = Field(default=None, max_length=60)
     product_category: str | None = Field(default=None, max_length=120)
     label_text: str | None = Field(default=None, max_length=20000)
     label_corrections: dict[str, Any] = Field(default_factory=dict, max_length=100)
@@ -61,6 +65,26 @@ class ProductAnalysisInput(PersonalizedAnalysisInput):
         default_factory=dict,
         max_length=50,
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def use_structured_label_fields(cls, value):
+        if not isinstance(value, dict):
+            return value
+        data = dict(value)
+        for name in ("brand", "net_quantity", "servings_per_package", "dietary_declaration"):
+            if isinstance(data.get(name), dict):
+                data[name] = data[name].get("value")
+        if isinstance(data.get("validation"), dict):
+            data.setdefault("extraction_metadata", {"validation": data["validation"]})
+        if "additional_nutrients" not in data and isinstance(data.get("nutrients"), dict):
+            primary = {"sugar_g", "added_sugar_g", "sodium_mg", "saturated_fat_g"}
+            data["additional_nutrients"] = {
+                key: {"value": item["value"], "unit": item["unit"]}
+                for key, item in data["nutrients"].items()
+                if key not in primary and isinstance(item, dict) and item.get("value") is not None and item.get("unit")
+            }
+        return data
 
     @field_validator("product_name")
     @classmethod

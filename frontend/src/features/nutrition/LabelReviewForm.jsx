@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Button from "../../components/ui/Button";
 import Icon from "../../components/ui/Icon";
 import Spinner from "../../components/ui/Spinner";
-import { additionalNutrientFields, nutrientFields } from "./nutritionUtils.js";
+import { additionalNutrientFields, nutrientFields, prepareReviewData } from "./nutritionUtils.js";
 
 const basisOptions = [
   ["", "Not detected"],
@@ -13,6 +13,10 @@ const basisOptions = [
 const fields = [
   { name: "productName", label: "Product name", maxLength: 200 },
   { name: "servingSize", label: "Serving size", placeholder: "For example, 30 g", maxLength: 100 },
+  { name: "brand", label: "Brand", maxLength: 120 },
+  { name: "servingsPerPackage", label: "Servings per package", maxLength: 60 },
+  { name: "netQuantity", label: "Net quantity", maxLength: 60 },
+  { name: "dietaryDeclaration", label: "Dietary statement", maxLength: 100 },
 ];
 const declarations = [
   ["ingredientsText", "Ingredients", 3],
@@ -27,8 +31,23 @@ const declarationLabels = {
   consumer_care_details: "Consumer care details",
   country_of_origin: "Country of origin",
 };
+const allNutrients = [...nutrientFields, ...additionalNutrientFields];
+const fieldLabels = Object.fromEntries([
+  ...allNutrients.map(({ name, label }) => ["nutrients." + name, label]),
+  ["product_name", "Product name"], ["serving_size_text", "Serving size"],
+  ["ingredients_text", "Ingredients"], ["allergens", "Declared allergens"], ["may_contain", "May contain"],
+  ["brand", "Brand"], ["servings_per_package", "Servings per package"], ["net_quantity", "Net quantity"],
+  ["dietary_declaration", "Dietary statement"], ["fssai_license_number", "FSSAI license number"],
+]);
 
-function NutrientField({ field, value, unit, onChange, onUnitChange }) {
+function reading(item) {
+  if (Array.isArray(item.value)) return item.value.join(", ");
+  if (item.qualifier === "trace") return "Trace";
+  if (item.qualifier) return `${item.qualifier === "at_most" ? "≤" : "<"}${item.limit} ${item.unit ?? ""}`;
+  return [item.value ?? item.detected_value, item.unit].filter((part) => part != null).join(" ");
+}
+
+function NutrientField({ field, value, unit, onChange, onUnitChange, allowUnknown = true }) {
   return (
     <div className="field">
       <label className="field__label" htmlFor={"label-edit-" + field.name}>{field.label}</label>
@@ -40,7 +59,7 @@ function NutrientField({ field, value, unit, onChange, onUnitChange }) {
         {onUnitChange ? (
           <select className="select" aria-label={field.label + " unit"} value={unit ?? ""}
             onChange={(event) => onUnitChange(event.target.value || null)}>
-            <option value="">Unknown</option>
+            {allowUnknown && <option value="">Unknown</option>}
             {["g", "mg", "µg", ...(!["g", "mg", "µg", "", null, undefined].includes(unit) ? [unit] : [])].map((option) =>
               <option key={option} value={option}>{option}</option>
             )}
@@ -51,7 +70,7 @@ function NutrientField({ field, value, unit, onChange, onUnitChange }) {
   );
 }
 
-export default function LabelReviewForm({ values, isSaving, error, onSave, onClose }) {
+export default function LabelReviewForm({ values, extraction, isSaving, error, onSave, onClose }) {
   const [draft, setDraft] = useState(values);
   const dialogRef = useRef(null);
 
@@ -79,6 +98,21 @@ export default function LabelReviewForm({ values, isSaving, error, onSave, onClo
 
   const otherFields = Object.entries(draft.otherFields ?? {})
     .filter(([name, value]) => declarationLabels[name] && value);
+  const columns = extraction?.nutrition_columns ?? [];
+  const conflicts = extraction?.conflicts ?? [];
+  const activeColumn = columns.find((column) => column.basis === draft.basis);
+  const uncertain = Object.entries(activeColumn?.nutrients ?? extraction?.nutrients ?? {})
+    .filter(([, item]) => item.issue && item.issue !== "conflicting_images");
+
+  function loadColumn(basis) {
+    const column = columns.find((item) => item.basis === basis);
+    if (!column) return update("basis", basis);
+    const next = prepareReviewData({ basis, nutrients: column.nutrients });
+    setDraft((previous) => ({
+      ...previous, basis, nutrients: next.nutrients, nutrientUnits: next.nutrientUnits,
+      additionalNutrients: next.additionalNutrients,
+    }));
+  }
 
   return (
     <dialog ref={dialogRef} className="label-edit-dialog" aria-labelledby="label-edit-title"
@@ -97,6 +131,22 @@ export default function LabelReviewForm({ values, isSaving, error, onSave, onClo
         <div className="label-edit-body stack">
           <p className="small muted">Match the package and leave unreadable values blank.</p>
           <fieldset disabled={isSaving} className="label-edit-fields stack">
+            {!!(conflicts.length || uncertain.length) && <section className="panel panel--warn stack stack--xs" aria-label="Readings to review">
+              <h3 className="small strong">Readings to review</h3>
+              <ul className="label-result-rows">
+                {conflicts.map(({ field, basis, alternatives }) => <li key={field + basis} className="small">
+                  <strong>{fieldLabels[field] ?? field}</strong>
+                  {basis && <span> · {basisOptions.find(([key]) => key === basis)?.[1]}</span>}
+                  <ul>
+                    {alternatives.map((item, index) => <li key={index}>Photo {item.source_image}: {reading(item)}</li>)}
+                  </ul>
+                </li>)}
+                {uncertain.map(([name, item]) => <li key={name} className="small">
+                  <strong>{fieldLabels["nutrients." + name]}</strong>
+                  {item.source_text && <p>{item.source_text}</p>}
+                </li>)}
+              </ul>
+            </section>}
             <div className="label-edit-grid">
               {fields.map(({ name, label, ...inputProps }) => (
                 <label className="field" key={name}>
@@ -107,7 +157,7 @@ export default function LabelReviewForm({ values, isSaving, error, onSave, onClo
               ))}
               <label className="field">
                 <span className="field__label">Values are listed</span>
-                <select className="select" value={draft.basis} onChange={(event) => update("basis", event.target.value)}>
+                <select className="select" value={draft.basis} onChange={(event) => loadColumn(event.target.value)}>
                   {basisOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
@@ -117,11 +167,15 @@ export default function LabelReviewForm({ values, isSaving, error, onSave, onClo
               <div className="label-edit-grid">
                 {additionalNutrientFields.map((field) => (
                   <NutrientField key={field.name} field={field}
+                    allowUnknown={false}
                     value={draft.additionalNutrients[field.name]?.value ?? ""}
                     unit={draft.additionalNutrients[field.name]?.unit || field.unit}
                     onChange={(value) => updateEntry("additionalNutrients", field.name, {
                       unit: draft.additionalNutrients[field.name]?.unit || field.unit, value,
                     })}
+                    onUnitChange={["g", "mg", "µg"].includes(field.unit) ? (unit) => updateEntry("additionalNutrients", field.name, {
+                      ...draft.additionalNutrients[field.name], unit,
+                    }) : undefined}
                   />
                 ))}
                 {nutrientFields.map((field) => (

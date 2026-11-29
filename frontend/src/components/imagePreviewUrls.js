@@ -4,7 +4,7 @@ export function revokeInactiveImagePreviewUrls(
   revokeObjectURL,
 ) {
   for (const url of ownedUrls) {
-    if (url === activeUrl) continue;
+    if (activeUrl instanceof Set ? activeUrl.has(url) : url === activeUrl) continue;
     revokeObjectURL(url);
     ownedUrls.delete(url);
   }
