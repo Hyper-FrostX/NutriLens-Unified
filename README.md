@@ -11,7 +11,7 @@ Use the header menu to open navigation for the current workspace. The drawer sta
 
 ## Install from Git
 
-You need access to the private repository and an internet connection for the clone and initial dependency installation. Install Git, Python 3.14, Node.js 24 LTS with npm, and Tesseract with English (`eng`) language data. Setup installs the Python and npm dependencies into the checkout, builds the frontend, and installs the bundled model files.
+Install Git, Python 3.14, Node.js 24 LTS with npm, and Tesseract with English (`eng`) language data. Cloning the public repository and installing dependencies need internet access. Setup installs the Python and npm dependencies, builds the frontend, and installs all four model weights from the checkout.
 
 ### Windows 11
 
@@ -87,7 +87,7 @@ Nutrition totals are reference estimates. Mixed plates can produce suggestions o
 
 ## License and attribution
 
-This release bundles NutriAI source, inference weights, and synthetic demo imagery for authorized private access. Public redistribution clearance remains pending, including the NutriAI source grant, the Ultralytics licensing path, and applicable image and model-weight rights. [License and attribution notices](docs/LICENSE-NOTICES.md)
+The project owner confirmed permission to publish the included NutriAI-derived source, inference weights, demo assets, and optional PortionNet materials. Applicable upstream license notices and attribution accompany the release. [License and attribution notices](docs/LICENSE-NOTICES.md)
 
 ## Troubleshooting
 
@@ -101,4 +101,4 @@ This release bundles NutriAI source, inference weights, and synthetic demo image
 | MPS operator fails | Start with `--device cpu` on the same macOS installation. |
 | PostgreSQL migration fails | Check the database URL, login, database existence, and the role’s schema permissions. SQLite is available with `LABEL_DATABASE_URL` blank. |
 
-[Model verification and replacement](docs/MODELS.md) · [Verification and integration report](docs/VERIFICATION.md) · [Private distribution and attribution](docs/LICENSE-NOTICES.md)
+[Model verification and replacement](docs/MODELS.md) · [Verification and integration report](docs/VERIFICATION.md) · [Distribution and attribution](docs/LICENSE-NOTICES.md)

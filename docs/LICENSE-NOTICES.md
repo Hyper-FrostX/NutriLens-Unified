@@ -1,6 +1,8 @@
-# Private distribution and attribution
+# Distribution and attribution
 
-LabelLens combines the LabelLens project with source and model assets from the verified NutriAI release. The unified source ZIP, model ZIP, benchmark ZIP, and screenshots are for private academic review. Public redistribution clearance is open.
+LabelLens combines the LabelLens project with source and model assets from the verified NutriAI release. The project owner confirmed rights-holder permission for public distribution of the NutriAI-derived application source, trained models and inference ZIP, demo assets, and optional PortionNet materials. The original inference archive retains its filename and embedded notices to preserve its verified digest and provenance. Applicable upstream terms and attributions still apply.
+
+The original unified source ZIP, model ZIP, benchmark ZIP, and screenshots were prepared for private academic review. The following notes record that review. The separately packaged benchmark fixtures remain outside this release.
 
 - NutriAI has no declared project-wide license in the release materials. Confirm permission from the project rightsholders for both source and derivative work.
 - Ultralytics terms apply to the generic and food-region YOLOv8n models and associated software. Confirm a distribution path with the project rightsholders before publishing.
@@ -8,11 +10,11 @@ LabelLens combines the LabelLens project with source and model assets from the v
 - The food module retains its original nutrition references and source-specific citations. The label module retains its curated ingredient and additive evidence and FSSAI references.
 - The benchmark images are separately packaged for private use. The synthetic biscuit label is included for testing OCR.
 
-## GitHub publication review
+## Original GitHub publication review
 
-The complete model bundle is intended for an access-controlled repository and authorized collaborators. Public publication requires the outstanding permissions below. [NutriLens-Unified repository metadata](https://api.github.com/repos/Hyper-FrostX/NutriLens-Unified)
+The original review recorded the items below before the public release permission described above. [NutriLens-Unified repository metadata](https://api.github.com/repos/Hyper-FrostX/NutriLens-Unified)
 
-| Material | Outstanding permission |
+| Material | Original review items |
 | --- | --- |
 | NutriAI-derived source and demo assets | The upstream release is for private project review and includes no project-wide redistribution license. Public distribution requires a grant covering the incorporated material. [Upstream notices](../food/deployment/LICENSE-NOTICES.md) |
 | Ultralytics YOLO code and weights | Ultralytics describes AGPL-3.0 and Enterprise licensing paths. The integration has no documented Enterprise grant or confirmed authority to release the complete applicable source under AGPL-3.0. Excluding weight files from Git leaves questions about the integrated project’s distribution terms. [Ultralytics license](https://www.ultralytics.com/license) |
