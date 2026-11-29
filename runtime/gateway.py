@@ -92,12 +92,43 @@ def create_app(label, food_url: str, frontend: Path, samples: Path):
     def legacy_favicon():
         return RedirectResponse("/favicon.svg")
 
+    @app.api_route("/manifest.webmanifest", methods=["GET", "HEAD"])
+    def webmanifest():
+        return FileResponse(
+            frontend / "manifest.webmanifest",
+            media_type="application/manifest+json",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    @app.api_route("/sw.js", methods=["GET", "HEAD"])
+    def service_worker():
+        return FileResponse(
+            frontend / "sw.js",
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+        )
+
+    @app.api_route("/icons.svg", methods=["GET", "HEAD"])
+    def icons_sprite():
+        return FileResponse(frontend / "icons.svg", media_type="image/svg+xml")
+
     @app.api_route("/", methods=["GET", "HEAD"])
     def homepage():
         return FileResponse(frontend / "index.html", headers={"Cache-Control": "no-cache"})
 
+    pwa_icons = {
+        "apple-touch-icon.png",
+        "pwa-192x192.png",
+        "pwa-512x512.png",
+        "pwa-maskable-512x512.png",
+        "screenshot-wide.png",
+        "screenshot-narrow.png",
+    }
+
     @app.api_route("/{path:path}", methods=["GET", "HEAD"])
     def index(path: str):
+        if path in pwa_icons:
+            return FileResponse(frontend / path, media_type="image/png")
         if path.split("/", 1)[0] in {"api", "assets", "media", "samples", "src"} or "." in path.rsplit("/", 1)[-1]:
             raise HTTPException(status_code=404, detail="Route not found.")
         return homepage()

@@ -12,7 +12,7 @@
 
 .hero__title {
   font-size: var(--step-4);
-  font-weight: 760;
+  font-weight: 500;
   letter-spacing: -0.03em;
   max-width: 24ch;
 }
@@ -51,7 +51,6 @@
 
 .dropzone:hover {
   border-color: var(--brand-line);
-  transform: translateY(-2px);
 }
 
 .dropzone.is-over {
@@ -63,8 +62,8 @@
 .dropzone__icon {
   display: grid;
   place-items: center;
-  width: 62px;
-  height: 62px;
+  width: 64px;
+  height: 64px;
   border-radius: var(--radius-lg);
   background: var(--brand-soft);
   border: 1px solid var(--brand-line);
@@ -73,12 +72,11 @@
 }
 
 .dropzone.is-over .dropzone__icon {
-  transform: scale(1.1) translateY(-3px);
 }
 
 .dropzone__title {
   font-size: var(--step-1);
-  font-weight: 660;
+  font-weight: 500;
   color: var(--text);
 }
 
@@ -117,8 +115,6 @@
   background: rgb(0 0 0 / 0.58);
   border-color: transparent;
   color: #fff;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 /* Processing scanframe + stepper */
@@ -153,15 +149,8 @@
   position: absolute;
   left: 0;
   right: 0;
-  height: 88px;
-  background: linear-gradient(
-    to bottom,
-    transparent,
-    rgb(var(--brand-rgb) / 0.16) 45%,
-    rgb(var(--brand-rgb) / 0.6) 50%,
-    rgb(var(--brand-rgb) / 0.16) 55%,
-    transparent
-  );
+  height: 2px;
+  background: var(--brand);
   animation: scan 2.1s var(--ease-in-out) infinite;
   pointer-events: none;
 }
@@ -170,9 +159,9 @@
 .scanframe__corners::after {
   content: "";
   position: absolute;
-  width: 34px;
-  height: 34px;
-  border: 2.5px solid var(--brand);
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--brand);
   pointer-events: none;
 }
 
@@ -218,7 +207,7 @@
   border-radius: 50%;
   border: 1.5px solid var(--line-strong);
   font-size: var(--step--2);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .stage.is-active {
@@ -286,7 +275,7 @@
   padding-inline: 0.5rem 0.85rem;
   color: var(--text-faint);
   font-size: var(--step--2);
-  font-weight: 620;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -342,7 +331,7 @@
 
 .health-score-ring__val {
   font-size: var(--step-3);
-  font-weight: 760;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -382,15 +371,14 @@
 
 .kv__k {
   color: var(--text-faint);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
-  font-weight: 680;
+  letter-spacing: normal;
+  font-weight: 500;
   font-size: 0.9em;
 }
 
 .kv__v {
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
   margin-top: 2px;
   overflow-wrap: anywhere;
@@ -407,7 +395,7 @@
 
 .disclosure summary {
   font-size: var(--step--1);
-  font-weight: 620;
+  font-weight: 500;
   color: var(--text);
   list-style: none;
   display: flex;
@@ -484,7 +472,7 @@
 .preference-card__check {
   margin-left: auto;
   color: var(--brand);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .evidence-pre {

@@ -64,7 +64,7 @@
   }
 
   .label-pref-chip[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
-  .label-pref-chip[aria-pressed="true"]::before { content: "✓ "; }
+  
   .label-personal-findings { border-inline-start: 3px solid var(--brand); padding-inline-start: .8rem; }
 
   .label-upload-header h1,
@@ -257,7 +257,7 @@
   .label-metric dd {
     margin: .22rem 0 0;
     font-size: var(--step-3);
-    font-weight: 720;
+    font-weight: 500;
     line-height: 1.15;
     overflow-wrap: anywhere;
   }
@@ -304,7 +304,7 @@
     border: 1px solid var(--line);
     color: var(--text-muted);
     font-size: var(--step--1);
-    font-weight: 620;
+    font-weight: 500;
     line-height: 1.25;
     text-align: center;
   }

@@ -8,6 +8,9 @@ import "../../food/frontend/src/styles/components.css";
 import "../../food/frontend/src/styles/anim.css";
 import "../../food/frontend/src/styles/pages.css";
 import "./styles/unified.css";
+import { registerPwa } from "./pwa.js";
+
+registerPwa();
 
 async function mountLabel(outlet, slots) {
   const { default: LabelApp } = await import("./App.jsx");

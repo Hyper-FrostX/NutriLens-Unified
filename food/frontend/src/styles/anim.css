@@ -63,14 +63,11 @@
 
 @keyframes pop {
   0% {
-    transform: scale(0.85);
+    transform: translateY(4px);
     opacity: 0;
   }
-  60% {
-    transform: scale(1.04);
-  }
   100% {
-    transform: scale(1);
+    transform: translateY(0);
     opacity: 1;
   }
 }
@@ -191,7 +188,6 @@
   inset: -3px;
   border-radius: inherit;
   border: 1.5px solid var(--warn);
-  animation: pulse-ring 1.8s var(--ease-out) 3;
   pointer-events: none;
 }
 
@@ -209,7 +205,6 @@
 @media (prefers-reduced-motion: reduce) {
   .scanline {
     top: 50% !important;
-    animation: breathe 2s var(--ease-in-out) infinite !important;
     animation-duration: 2s !important;
   }
 }

@@ -88,7 +88,7 @@ export function applyTheme(theme = state.theme) {
   // Keep the mobile browser chrome in step with the app background, or the
   // status bar sits as a bright band above a dark app.
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", resolved === "light" ? "#f5f8f5" : "#07100c");
+  if (meta) meta.setAttribute("content", resolved === "light" ? "#f6f4ef" : "#111312");
 
   // Only follow the OS while the user has actually chosen "system".
   if (theme === "system" && !mediaQuery) {

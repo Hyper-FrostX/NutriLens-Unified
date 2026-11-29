@@ -1,4 +1,17 @@
 /* The food module owns the shared shell and theme. Label-only rules stay in its route. */
+html,
+body {
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (display-mode: standalone) {
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+}
+
 #app [hidden] {
   display: none !important;
 }
@@ -6,27 +19,27 @@
 .module-switcher {
   display: inline-grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px;
+  gap: 4px;
   flex: none;
-  padding: 3px;
+  padding: 4px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--surface-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
 }
 
 .module-switcher a {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  padding-inline: clamp(0.55rem, 2vw, 1.1rem);
-  border-radius: var(--radius-pill);
+  min-height: 32px;
+  padding-inline: clamp(0.5rem, 2vw, 1rem);
+  border-radius: var(--radius-xs);
   color: var(--text-muted);
-  font-weight: 650;
+  font-weight: 500;
   font-size: var(--step--1);
   white-space: nowrap;
   text-decoration: none;
-  transition: background var(--dur-fast), color var(--dur-fast);
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .module-switcher a:hover {
@@ -57,29 +70,29 @@
 }
 
 #app[data-unified] {
-  --workspace-primary: #205438;
-  --workspace-accent: #e4f2df;
-  --workspace-bg: #f5f7f2;
-  --workspace-card: #fff;
-  --workspace-ink: #193126;
-  --workspace-line: #dce6dc;
-  --workspace-radius: 22px;
-  --workspace-shadow: 0 5px 22px rgb(28 55 39 / .06);
-  --drawer-width: min(278px, 84vw);
-  --drawer-duration: 220ms;
+  --workspace-primary: #1f6e4a;
+  --workspace-accent: #efece5;
+  --workspace-bg: #f6f4ef;
+  --workspace-card: #fbfaf7;
+  --workspace-ink: #1c1e1c;
+  --workspace-line: rgb(28 29 27 / 0.1);
+  --workspace-radius: 16px;
+  --workspace-shadow: 0 1px 2px rgb(28 29 27 / 0.05);
+  --drawer-width: min(272px, 84vw);
+  --drawer-duration: 200ms;
   grid-template-columns: 0px minmax(0, 1fr);
   grid-template-areas: ". topbar" ". main";
-  transition: grid-template-columns var(--drawer-duration) ease;
+  transition: grid-template-columns var(--drawer-duration) var(--ease-out);
 }
 
 :root:not([data-theme="light"]) #app[data-unified] {
-  --workspace-primary: #a5ddb2;
-  --workspace-accent: #223c2d;
-  --workspace-bg: #111b16;
-  --workspace-card: #1a2820;
-  --workspace-ink: #e6f2e9;
-  --workspace-line: #354b3d;
-  --workspace-shadow: 0 5px 22px rgb(0 0 0 / .16);
+  --workspace-primary: #4fa87a;
+  --workspace-accent: #1f2320;
+  --workspace-bg: #111312;
+  --workspace-card: #181b19;
+  --workspace-ink: #eeece6;
+  --workspace-line: rgb(244 242 237 / 0.08);
+  --workspace-shadow: 0 1px 2px rgb(0 0 0 / 0.24);
 }
 
 #app[data-unified] > .main { padding-bottom: var(--space-lg); }
@@ -125,7 +138,7 @@
 }
 
 #app[data-drawer-open] .unified-drawer { translate: 0; visibility: visible; }
-.unified-drawer .sidebar__brand { display: flex; align-items: center; gap: .55rem; min-height: 44px; font-weight: 760; text-decoration: none; padding: 0; }
+.unified-drawer .sidebar__brand { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; font-weight: 500; text-decoration: none; padding: 0; }
 .unified-drawer .sidebar__nav, .unified-drawer .sidebar__foot { display: grid; gap: .25rem; }
 .unified-drawer .sidebar__foot { margin-top: auto; }
 .unified-drawer .navlink { min-height: 44px; }

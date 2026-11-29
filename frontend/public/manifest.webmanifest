@@ -1,0 +1,73 @@
+{
+  "id": "/",
+  "name": "NutriLens",
+  "short_name": "NutriLens",
+  "description": "Estimate meal portions and macros from photos or analyze packaged food labels.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#111312",
+  "theme_color": "#111312",
+  "categories": ["health", "food", "utilities"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshot-wide.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "NutriLens desktop meal photo and nutrition analysis"
+    },
+    {
+      "src": "/screenshot-narrow.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "NutriLens mobile meal scanner and macro breakdown"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Scan meal",
+      "short_name": "Meal",
+      "description": "Analyze a meal photo for portions and macros",
+      "url": "/",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Today's log",
+      "short_name": "Today",
+      "description": "View today's logged meals and totals",
+      "url": "/today",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Scan label",
+      "short_name": "Label",
+      "description": "Inspect packaged food ingredients and nutrition facts",
+      "url": "/label",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

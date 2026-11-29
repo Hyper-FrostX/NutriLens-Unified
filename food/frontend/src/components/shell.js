@@ -314,34 +314,19 @@ function avatar(name) {
  *
  *  The gradient id is per-instance because the topbar and a page can both hold a
  *  logo at once, and a duplicate id would point the second at the first's fill. */
-let logoSeq = 0;
-
 export function logo(size = 28) {
-  const gradientId = `logo-grad-${(logoSeq += 1)}`;
-  const fill = `url(#${gradientId})`;
-
   return svg(
     "svg",
     { viewBox: "0 0 32 32", width: size, height: size, "aria-hidden": "true", style: "flex:none" },
-    svg(
-      "defs",
-      {},
-      svg(
-        "linearGradient",
-        { id: gradientId, x1: "0", y1: "0", x2: "1", y2: "1" },
-        svg("stop", { offset: "0%", "stop-color": "var(--brand)" }),
-        svg("stop", { offset: "100%", "stop-color": "var(--accent)" })
-      )
-    ),
-    svg("circle", { cx: 16, cy: 16, r: 13.4, fill: "none", stroke: fill, "stroke-width": 2.4 }),
+    svg("circle", { cx: 16, cy: 16, r: 13.4, fill: "none", stroke: "var(--brand)", "stroke-width": 2.4 }),
     svg("path", {
       d: "M22 9.6c0 6.4-3.9 10.2-8.6 10.2-1.2 0-2.3-.3-2.3-.3s.4-6 4.2-8.2c2.5-1.5 6.7-1.7 6.7-1.7Z",
-      fill,
+      fill: "var(--brand)",
     }),
     svg("path", {
       d: "M10 23.2c0-4.2 2.2-8 5.6-10",
       fill: "none",
-      stroke: "var(--brand)",
+      stroke: "var(--bg)",
       "stroke-width": 2.1,
       "stroke-linecap": "round",
     })

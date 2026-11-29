@@ -412,9 +412,9 @@ export default function home() {
     el(
       "section",
       { class: "hero" },
-      el("h1", { class: "hero__title" }, "Know what's on the plate. ", el(
+      el("h1", { class: "hero__title" }, "Estimate meal portions and macros ", el(
         "span",
-        { class: "hero__accent", text: "Down to the gram." }
+        { class: "hero__accent", text: "from one photo" }
       )),
       el("p", {
         class: "hero__lede",

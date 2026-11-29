@@ -19,7 +19,7 @@ export function applyThemePreference(theme) {
   document.documentElement.dataset.theme = resolved;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute("content", resolved === "light" ? "#f5f8f5" : "#07100c");
+    meta.setAttribute("content", resolved === "light" ? "#f6f4ef" : "#111312");
   }
   try {
     window.localStorage.setItem("labellens.theme", resolved);

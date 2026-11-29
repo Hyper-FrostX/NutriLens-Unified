@@ -89,7 +89,7 @@ h3,
 h4 {
   line-height: var(--leading-tight);
   letter-spacing: var(--tracking-tight);
-  font-weight: 680;
+  font-weight: 500;
   text-wrap: balance;
 }
 
@@ -211,7 +211,7 @@ summary {
   border-radius: var(--radius-sm);
   background: var(--brand);
   color: var(--brand-ink);
-  font-weight: 640;
+  font-weight: 500;
   transform: translateY(-160%);
   transition: transform var(--dur) var(--ease-spring);
 }

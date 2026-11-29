@@ -84,8 +84,8 @@ export function donut(slices, { total, label, size = 176, thickness = 16, animat
       "dominant-baseline": "central",
       fill: "var(--text)",
       "font-size": size * 0.2,
-      "font-weight": 720,
-      "letter-spacing": "-0.03em",
+      "font-weight": 500,
+      "letter-spacing": "-0.02em",
       style: "font-variant-numeric:tabular-nums",
       text: total !== undefined ? kcal(total) : "",
     }),
@@ -97,8 +97,8 @@ export function donut(slices, { total, label, size = 176, thickness = 16, animat
           "dominant-baseline": "central",
           fill: "var(--text-faint)",
           "font-size": size * 0.082,
-          "font-weight": 700,
-          "letter-spacing": "0.09em",
+          "font-weight": 500,
+          "letter-spacing": "0.02em",
           text: label,
         })
       : null
@@ -222,7 +222,6 @@ export function sparkline(values, { width = 320, height = 68, color = "var(--bra
 
   const line = coords.map(([x, yy], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${yy.toFixed(1)}`).join(" ");
   const area = `${line} L${(width - pad).toFixed(1)} ${height - pad} L${pad} ${height - pad} Z`;
-  const gradientId = `spark-${Math.random().toString(36).slice(2, 9)}`;
 
   const path = svg("path", {
     d: line,
@@ -255,17 +254,7 @@ export function sparkline(values, { width = 320, height = 68, color = "var(--bra
       "aria-label": `Trend, latest ${num(points[points.length - 1])}`,
       style: "width:100%;height:auto;overflow:visible",
     },
-    svg(
-      "defs",
-      {},
-      svg(
-        "linearGradient",
-        { id: gradientId, x1: "0", y1: "0", x2: "0", y2: "1" },
-        svg("stop", { offset: "0%", "stop-color": color, "stop-opacity": "0.3" }),
-        svg("stop", { offset: "100%", "stop-color": color, "stop-opacity": "0" })
-      )
-    ),
-    svg("path", { d: area, fill: `url(#${gradientId})`, stroke: "none" }),
+    svg("path", { d: area, fill: color, "fill-opacity": "0.1", stroke: "none" }),
     path,
     svg("circle", {
       cx: last[0],

@@ -13,14 +13,13 @@
   justify-content: center;
   gap: 0.5rem;
   min-height: 44px;
-  padding: 0.62rem 1.1rem;
+  padding: 0.5rem 1rem;
   border: 1px solid var(--btn-line);
   border-radius: var(--radius-pill);
   background: var(--btn-bg);
   color: var(--btn-fg);
   font-size: var(--step--1);
-  font-weight: 620;
-  letter-spacing: -0.01em;
+  font-weight: 500;
   white-space: nowrap;
   text-decoration: none;
   transition: transform var(--dur-fast) var(--ease-out),
@@ -49,13 +48,11 @@
   --btn-bg: var(--brand);
   --btn-fg: var(--brand-ink);
   --btn-line: transparent;
-  box-shadow: 0 6px 20px -8px rgb(var(--brand-rgb) / 0.6);
 }
 
 .btn--primary:hover:not(:disabled) {
   background: var(--brand-deep);
   border-color: transparent;
-  box-shadow: 0 10px 28px -8px rgb(var(--brand-rgb) / 0.7);
 }
 
 .btn--ghost {
@@ -88,14 +85,14 @@
 }
 
 .btn--lg {
-  min-height: 54px;
-  padding: 0.85rem 1.6rem;
+  min-height: 52px;
+  padding: 0.75rem 1.5rem;
   font-size: var(--step-0);
 }
 
 .btn--sm {
   min-height: 36px;
-  padding: 0.35rem 0.8rem;
+  padding: 0.25rem 0.75rem;
   font-size: var(--step--2);
 }
 
@@ -150,8 +147,6 @@
 
 .card--glass {
   background: var(--surface-glass);
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
 }
 
 .card--pad-lg {
@@ -172,7 +167,6 @@
 }
 
 .card--interactive:hover {
-  transform: translateY(-2px);
   border-color: var(--brand-line);
   box-shadow: var(--shadow-md);
 }
@@ -191,8 +185,7 @@
 
 .card__title {
   font-size: var(--step-0);
-  font-weight: 660;
-  letter-spacing: -0.012em;
+  font-weight: 500;
 }
 
 .card__note {
@@ -238,15 +231,14 @@
 
 .stat__label {
   font-size: var(--step--2);
-  font-weight: 680;
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: normal;
   color: var(--text-faint);
 }
 
 .stat__value {
   font-size: var(--step-2);
-  font-weight: 700;
+  font-weight: 500;
   letter-spacing: var(--tracking-tight);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
@@ -254,7 +246,7 @@
 
 .stat__unit {
   font-size: 0.56em;
-  font-weight: 620;
+  font-weight: 500;
   color: var(--text-muted);
   margin-left: 0.15em;
 }
@@ -281,7 +273,7 @@
   background: var(--surface-2);
   color: var(--text-muted);
   font-size: var(--step--2);
-  font-weight: 620;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -320,7 +312,7 @@
 /* Selectable chip — used for plate sizes and label suggestions. */
 .chip--select {
   cursor: pointer;
-  min-height: 38px;
+  min-height: 40px;
   transition: background var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
@@ -400,12 +392,12 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.25rem;
 }
 
 .field__label {
   font-size: var(--step--1);
-  font-weight: 620;
+  font-weight: 500;
   color: var(--text);
 }
 
@@ -416,7 +408,7 @@
 
 .field__error {
   font-size: var(--step--2);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--danger);
 }
 
@@ -424,8 +416,8 @@
 .select,
 .textarea {
   width: 100%;
-  min-height: 46px;
-  padding: 0.6rem 0.85rem;
+  min-height: 48px;
+  padding: 0.5rem 0.75rem;
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -540,7 +532,7 @@
 .switch {
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.5rem;
   cursor: pointer;
   min-height: 44px;
 }
@@ -592,7 +584,7 @@
 /* Segmented control — theme picker, history range. */
 .segmented {
   display: inline-flex;
-  padding: 3px;
+  padding: 4px;
   gap: 2px;
   background: var(--surface-2);
   border: 1px solid var(--line);
@@ -601,11 +593,11 @@
 
 .segmented__btn {
   min-height: 36px;
-  padding: 0.3rem 0.85rem;
+  padding: 0.25rem 0.75rem;
   border-radius: var(--radius-pill);
   color: var(--text-muted);
   font-size: var(--step--2);
-  font-weight: 620;
+  font-weight: 500;
   transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
@@ -628,9 +620,8 @@
 .table th {
   text-align: left;
   font-size: var(--step--2);
-  font-weight: 700;
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: normal;
   color: var(--text-faint);
   padding: 0.5rem 0.6rem;
   border-bottom: 1px solid var(--line);
@@ -679,8 +670,6 @@
   inset: 0;
   z-index: var(--z-sheet);
   background: rgb(0 0 0 / 0.6);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
   animation: fade-in var(--dur) var(--ease-out);
 }
 
@@ -723,7 +712,7 @@
 
 .sheet__title {
   font-size: var(--step-1);
-  font-weight: 680;
+  font-weight: 500;
   letter-spacing: var(--tracking-tight);
 }
 
@@ -792,8 +781,8 @@
   pointer-events: auto;
   display: flex;
   align-items: flex-start;
-  gap: 0.6rem;
-  padding: 0.75rem 0.9rem;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
   background: var(--surface-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
@@ -829,7 +818,7 @@
 }
 
 .toast__title {
-  font-weight: 660;
+  font-weight: 500;
 }
 
 .toast__text {
@@ -848,7 +837,6 @@
   );
   background-size: 300% 100%;
   border-radius: var(--radius-sm);
-  animation: shimmer 1.4s var(--ease-in-out) infinite;
 }
 
 .skeleton--text {
@@ -891,7 +879,7 @@
 
 .empty__title {
   font-size: var(--step-1);
-  font-weight: 660;
+  font-weight: 500;
   color: var(--text);
 }
 
@@ -994,7 +982,7 @@
   gap: var(--space-2xs);
   color: var(--text-faint);
   font-size: var(--step--2);
-  font-weight: 620;
+  font-weight: 500;
 }
 
 .divider::before,
@@ -1039,7 +1027,7 @@
   font-size: var(--step--2);
 }
 .strong {
-  font-weight: 660;
+  font-weight: 500;
 }
 .center {
   text-align: center;
@@ -1090,7 +1078,7 @@
   background: var(--surface-1);
 }
 
-.scan-camera[open] { display: grid; gap: .85rem; }
+.scan-camera[open] { display: grid; gap: 0.75rem; }
 .scan-camera::backdrop { background: rgb(0 0 0 / .65); }
 .scan-camera__frame { position: relative; border-radius: 12px; overflow: hidden; background: #101614; }
 .scan-camera__frame[hidden] { display: none; }
@@ -1110,5 +1098,5 @@
   box-shadow: 0 0 0 1px rgb(0 0 0 / .4), inset 0 0 0 1px rgb(0 0 0 / .4);
   pointer-events: none;
 }
-.scan-camera__actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.scan-camera__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .scan-camera__actions button { min-height: 44px; }

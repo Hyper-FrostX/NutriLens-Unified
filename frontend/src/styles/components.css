@@ -12,14 +12,13 @@
   justify-content: center;
   gap: 0.5rem;
   min-height: 44px;
-  padding: 0.62rem 1.1rem;
+  padding: 0.5rem 1rem;
   border: 1px solid var(--btn-line);
   border-radius: var(--radius-pill);
   background: var(--btn-bg);
   color: var(--btn-fg);
   font-size: var(--step--1);
-  font-weight: 620;
-  letter-spacing: -0.01em;
+  font-weight: 500;
   white-space: nowrap;
   text-decoration: none;
   transition: transform var(--dur-fast) var(--ease-out),
@@ -46,13 +45,11 @@
   --btn-bg: var(--brand);
   --btn-fg: var(--brand-ink);
   --btn-line: transparent;
-  box-shadow: 0 6px 20px -8px rgb(var(--brand-rgb) / 0.6);
 }
 
 .btn--primary:hover:not(:disabled) {
   background: var(--brand-deep);
   border-color: transparent;
-  box-shadow: 0 10px 28px -8px rgb(var(--brand-rgb) / 0.7);
 }
 
 .btn--ghost {
@@ -85,14 +82,14 @@
 }
 
 .btn--lg {
-  min-height: 54px;
-  padding: 0.85rem 1.6rem;
+  min-height: 52px;
+  padding: 0.75rem 1.5rem;
   font-size: var(--step-0);
 }
 
 .btn--sm {
   min-height: 36px;
-  padding: 0.35rem 0.8rem;
+  padding: 0.25rem 0.75rem;
   font-size: var(--step--2);
 }
 
@@ -134,8 +131,6 @@
 
 .card--glass {
   background: var(--surface-glass);
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
 }
 
 .card--pad-lg {
@@ -151,7 +146,6 @@
 }
 
 .card--interactive:hover {
-  transform: translateY(-2px);
   border-color: var(--brand-line);
   box-shadow: var(--shadow-md);
 }
@@ -167,8 +161,7 @@
 
 .card__title {
   font-size: var(--step-0);
-  font-weight: 660;
-  letter-spacing: -0.012em;
+  font-weight: 500;
 }
 
 .card__note {
@@ -214,15 +207,14 @@
 
 .stat__label {
   font-size: var(--step--2);
-  font-weight: 680;
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: normal;
   color: var(--text-faint);
 }
 
 .stat__value {
   font-size: var(--step-2);
-  font-weight: 700;
+  font-weight: 500;
   letter-spacing: var(--tracking-tight);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
@@ -240,7 +232,7 @@
   background: var(--surface-2);
   color: var(--text-muted);
   font-size: var(--step--2);
-  font-weight: 620;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -278,7 +270,7 @@
 
 .chip--select {
   cursor: pointer;
-  min-height: 38px;
+  min-height: 40px;
   transition: background var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
@@ -323,12 +315,12 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.25rem;
 }
 
 .field__label {
   font-size: var(--step--1);
-  font-weight: 620;
+  font-weight: 500;
   color: var(--text);
 }
 
@@ -342,7 +334,7 @@
 .textarea {
   width: 100%;
   min-height: 44px;
-  padding: 0.58rem 0.85rem;
+  padding: 0.5rem 0.75rem;
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -399,7 +391,7 @@
 /* Segmented control */
 .segmented {
   display: inline-flex;
-  padding: 3px;
+  padding: 4px;
   gap: 2px;
   background: var(--surface-2);
   border: 1px solid var(--line);
@@ -408,11 +400,11 @@
 
 .segmented__btn {
   min-height: 36px;
-  padding: 0.3rem 0.85rem;
+  padding: 0.25rem 0.75rem;
   border-radius: var(--radius-pill);
   color: var(--text-muted);
   font-size: var(--step--2);
-  font-weight: 620;
+  font-weight: 500;
   white-space: nowrap;
   transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
@@ -440,8 +432,6 @@
   inset: 0;
   z-index: var(--z-sheet);
   background: rgb(0 0 0 / 0.6);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
   animation: fade-in var(--dur) var(--ease-out);
 }
 
@@ -482,7 +472,7 @@
 
 .sheet__title {
   font-size: var(--step-1);
-  font-weight: 680;
+  font-weight: 500;
   letter-spacing: var(--tracking-tight);
 }
 
@@ -543,7 +533,7 @@
 
 .empty__title {
   font-size: var(--step-1);
-  font-weight: 660;
+  font-weight: 500;
   color: var(--text);
 }
 
@@ -567,7 +557,7 @@
   font-size: var(--step--2);
 }
 .strong {
-  font-weight: 660;
+  font-weight: 500;
 }
 .center {
   text-align: center;

@@ -12,7 +12,7 @@
 
 .hero__title {
   font-size: var(--step-5);
-  font-weight: 760;
+  font-weight: 500;
   letter-spacing: -0.03em;
   max-width: 20ch;
 }
@@ -53,7 +53,6 @@
 
 .dropzone:hover {
   border-color: var(--brand-line);
-  transform: translateY(-2px);
 }
 
 .dropzone:focus-visible {
@@ -70,14 +69,13 @@
 }
 
 .dropzone.is-over .dropzone__icon {
-  transform: scale(1.1) translateY(-3px);
 }
 
 .dropzone__icon {
   display: grid;
   place-items: center;
-  width: 62px;
-  height: 62px;
+  width: 64px;
+  height: 64px;
   border-radius: var(--radius-lg);
   background: var(--brand-soft);
   border: 1px solid var(--brand-line);
@@ -92,7 +90,7 @@
 
 .dropzone__title {
   font-size: var(--step-1);
-  font-weight: 660;
+  font-weight: 500;
 }
 
 .dropzone__hint {
@@ -136,7 +134,6 @@
 }
 
 .sample:hover {
-  transform: translateY(-2px);
   border-color: var(--brand-line);
 }
 
@@ -148,7 +145,6 @@
 }
 
 .sample:hover img {
-  transform: scale(1.06);
 }
 
 .sample__label {
@@ -158,7 +154,7 @@
   background: rgb(0 0 0 / 0.64);
   color: #fff;
   font-size: var(--step--2);
-  font-weight: 640;
+  font-weight: 500;
   text-align: left;
 }
 
@@ -188,8 +184,6 @@
   background: rgb(0 0 0 / 0.55);
   border-color: transparent;
   color: #fff;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 /* ---- How-it-works strip ---- */
@@ -222,12 +216,12 @@
   border: 1px solid var(--brand-line);
   color: var(--brand);
   font-size: var(--step--1);
-  font-weight: 720;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 .step__title {
-  font-weight: 660;
+  font-weight: 500;
   margin-bottom: 2px;
 }
 
@@ -278,14 +272,8 @@
   left: 0;
   right: 0;
   height: 88px;
-  background: linear-gradient(
-    to bottom,
-    transparent,
-    rgb(var(--brand-rgb) / 0.16) 45%,
-    rgb(var(--brand-rgb) / 0.6) 50%,
-    rgb(var(--brand-rgb) / 0.16) 55%,
-    transparent
-  );
+  height: 2px;
+  background: var(--brand);
   animation: scan 2.1s var(--ease-in-out) infinite;
   pointer-events: none;
 }
@@ -296,9 +284,9 @@
 .scanframe__corners::after {
   content: "";
   position: absolute;
-  width: 34px;
-  height: 34px;
-  border: 2.5px solid var(--brand);
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--brand);
   pointer-events: none;
 }
 
@@ -345,7 +333,7 @@
   border-radius: 50%;
   border: 1.5px solid var(--line-strong);
   font-size: var(--step--2);
-  font-weight: 700;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -355,7 +343,7 @@
 }
 
 .stage__label {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .stage__meta {
@@ -505,7 +493,7 @@
   background: var(--surface-3);
   color: var(--text-muted);
   font-size: var(--step--2);
-  font-weight: 700;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -535,8 +523,7 @@
   gap: 0.4rem;
   flex-wrap: wrap;
   row-gap: 0.2rem;
-  font-weight: 640;
-  letter-spacing: -0.01em;
+  font-weight: 500;
   min-width: 0;
 }
 
@@ -613,7 +600,7 @@
   color: var(--text);
   font: inherit;
   font-size: var(--step--1);
-  font-weight: 700;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   text-align: center;
   -moz-appearance: textfield;
@@ -744,13 +731,12 @@
 .bbox-group:hover .bbox--low,
 .bbox--low.is-active {
   fill: rgb(var(--warn-rgb) / 0.2);
-  animation: dash-march 700ms linear infinite;
 }
 
 .bbox-label {
   fill: var(--brand-ink);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
   paint-order: stroke;
   pointer-events: none;
 }
@@ -797,12 +783,12 @@
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.5rem;
   font-size: var(--step--1);
 }
 
 .macrorow__name {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .macrorow__val {
@@ -813,7 +799,7 @@
 
 .macrorow__val b {
   color: var(--text);
-  font-weight: 680;
+  font-weight: 500;
 }
 
 /* ---- Item list ---- */
@@ -865,7 +851,7 @@
   background: var(--surface-3);
   color: var(--text-muted);
   font-size: var(--step--2);
-  font-weight: 700;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -882,8 +868,7 @@
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  font-weight: 640;
-  letter-spacing: -0.01em;
+  font-weight: 500;
   min-width: 0;
 }
 
@@ -907,7 +892,7 @@
 .item__kcal b {
   display: block;
   font-size: var(--step-1);
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1.15;
 }
 
@@ -1087,15 +1072,14 @@
 
 .kv__k {
   color: var(--text-faint);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
-  font-weight: 680;
+  letter-spacing: normal;
+  font-weight: 500;
   font-size: 0.9em;
 }
 
 .kv__v {
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* ---- Micronutrient grid ---- */
@@ -1122,7 +1106,7 @@
 }
 
 .micro__name {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .micro__val {
@@ -1133,7 +1117,7 @@
 }
 
 .micro__pct {
-  font-weight: 700;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1171,7 +1155,7 @@
 }
 
 .suggestion__name {
-  font-weight: 620;
+  font-weight: 500;
   flex: 1;
   min-width: 0;
 }
@@ -1212,7 +1196,6 @@
 }
 
 .mealcard:hover .mealcard__media img {
-  transform: scale(1.05);
 }
 
 .mealcard__kcal {
@@ -1224,10 +1207,8 @@
   background: rgb(0 0 0 / 0.62);
   color: #fff;
   font-size: var(--step--2);
-  font-weight: 700;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 
 .mealcard__flag {
@@ -1244,8 +1225,6 @@
   background: rgb(0 0 0 / 0.62);
   border-color: rgb(255 255 255 / 0.22);
   color: #ffe0a3;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 
 .mealcard__body {
@@ -1258,9 +1237,8 @@
 .mealcard__when {
   font-size: var(--step--2);
   color: var(--text-faint);
-  font-weight: 620;
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
+  font-weight: 500;
+  letter-spacing: normal;
 }
 
 .mealcard__items {
@@ -1334,7 +1312,7 @@
   width: 100%;
   max-width: 34px;
   border-radius: var(--radius-xs) var(--radius-xs) 2px 2px;
-  background: linear-gradient(180deg, var(--brand), rgb(var(--brand-rgb) / 0.32));
+  background: var(--brand);
   transition: height var(--dur-slow) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
   min-height: 3px;
 }
@@ -1348,7 +1326,7 @@
 }
 
 .trend__bar--over {
-  background: linear-gradient(180deg, var(--warn), rgb(var(--warn-rgb) / 0.3));
+  background: var(--warn);
 }
 
 .trend__day {
@@ -1424,7 +1402,7 @@
 /* Password strength: four segments, filled by score. */
 .strength {
   display: flex;
-  gap: 3px;
+  gap: 4px;
 }
 
 .strength__seg {
@@ -1461,7 +1439,7 @@
 }
 
 .settings-row__title {
-  font-weight: 620;
+  font-weight: 500;
 }
 
 .settings-row__note {
@@ -1520,7 +1498,7 @@
 
 .prose strong {
   color: var(--text);
-  font-weight: 660;
+  font-weight: 500;
 }
 
 /* A formula display block — used in the method page for the volume integral. */
@@ -1549,10 +1527,7 @@
 
 .notfound__code {
   font-size: var(--step-5);
-  font-weight: 780;
+  font-weight: 500;
   letter-spacing: var(--tracking-tight);
-  background: linear-gradient(105deg, var(--brand), var(--accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--text);
 }

@@ -198,7 +198,7 @@ function form({ mode, next, draft, setMode }) {
         { class: "center", style: { marginBottom: "0.4rem" } },
         icon(register ? "sparkles" : "login", { size: 30 })
       ),
-      el("h1", { style: { fontSize: "var(--step-3)" }, text: register ? "Keep your meals" : "Welcome back" }),
+      el("h1", { style: { fontSize: "var(--step-3)" }, text: register ? "Keep your meals" : "Sign in" }),
       el("p", {
         class: "muted small",
         text: register

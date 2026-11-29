@@ -1,3 +1,4 @@
+import Icon from "../../components/ui/Icon";
 import {
   ALLERGEN_OPTIONS,
   HEALTH_CONDITION_OPTIONS,
@@ -20,14 +21,14 @@ function ChoiceCards({ options, selectedValues, onChange }) {
               onChange={() => onChange(togglePreference(selectedValues, option.value))}
             />
             <span className="preference-card__icon" aria-hidden="true">
-              {option.icon}
+              <Icon name={option.icon} size={16} />
             </span>
-            <span className="stack stack--xs" style={{ gap: "2px" }}>
+            <span className="stack stack--xs" style={{ gap: "4px" }}>
               <strong className="small">{option.label}</strong>
               {option.detail && <span className="xsmall muted">{option.detail}</span>}
             </span>
             <span className="preference-card__check" aria-hidden="true">
-              {selected ? "✓" : ""}
+              {selected ? <Icon name="check" size={16} /> : null}
             </span>
           </label>
         );
