@@ -11,6 +11,7 @@
  * finally has the found items in front of them.
  */
 
+import { openCamera } from "../camera.js";
 import { el, icon, humanize } from "../dom.js";
 import { navigate } from "../router.js";
 import { setPending, peekPending, release } from "../pending.js";
@@ -66,16 +67,6 @@ export default function home() {
   const fileInput = el("input", {
     type: "file",
     accept: "image/jpeg,image/png,image/webp,image/heic,image/heif",
-    "aria-hidden": "true",
-    tabindex: "-1",
-  });
-
-  const cameraInput = el("input", {
-    type: "file",
-    accept: "image/*",
-    // `environment` asks for the rear camera. Ignored on desktop, which falls
-    // back to the ordinary picker — no branching needed.
-    capture: "environment",
     "aria-hidden": "true",
     tabindex: "-1",
   });
@@ -143,7 +134,6 @@ export default function home() {
     release();
     chosen = null;
     fileInput.value = "";
-    cameraInput.value = "";
     paint();
   }
 
@@ -269,7 +259,7 @@ export default function home() {
           class: "btn btn--outline",
           onclick: (event) => {
             event.stopPropagation();
-            cameraInput.click();
+            openCamera({ onPhoto: choose, onUpload: () => fileInput.click() });
           },
         },
         icon("camera", { size: 17 }),
@@ -292,12 +282,10 @@ export default function home() {
         el("span", { text: "Enter meal manually" })
       )
     ),
-    fileInput,
-    cameraInput
+    fileInput
   );
 
   fileInput.addEventListener("change", () => choose(fileInput.files?.[0]));
-  cameraInput.addEventListener("change", () => choose(cameraInput.files?.[0]));
 
   dropzone.addEventListener("click", () => fileInput.click());
   dropzone.addEventListener("keydown", (event) => {

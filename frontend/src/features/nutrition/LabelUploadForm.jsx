@@ -5,7 +5,8 @@ import Spinner from "../../components/ui/Spinner";
 import ImageProcessingDisclosure from "../../components/ImageProcessingDisclosure";
 
 export default function LabelUploadForm({
-  fileInputRef, selectedImage, previewUrl, uploadError, isUploading, onSelectImage, onSubmit, onManualEntry,
+  fileInputRef, selectedImage, previewUrl, uploadError, isUploading, scanPhase,
+  onSelectImage, onSubmit, onManualEntry, onCamera, onRotate, rotation, insufficient, hasPreferences,
 }) {
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -20,15 +21,27 @@ export default function LabelUploadForm({
         }}
       />
       {selectedImage ? (
-        <div className="preview label-upload-preview">
-          <img src={previewUrl} alt="Selected food label" />
-          {!isUploading && (
-            <button type="button" className="btn btn--sm btn--icon preview__clear"
-              aria-label="Remove selected image" onClick={() => onSelectImage(null)}>
-              <Icon name="close" size={16} />
-            </button>
+        <>
+          <div className="preview label-upload-preview">
+            <img src={previewUrl} alt="Selected food label" style={{ rotate: rotation + "deg" }} />
+          </div>
+          {insufficient && (
+            <div className="panel panel--warn small" role="status">
+              <p>We couldn't read enough information from this label. Try taking a clearer photo.</p>
+              {hasPreferences && <p>A personalized assessment needs more readable label information.</p>}
+            </div>
           )}
-        </div>
+          <div className="label-result-actions">
+            <Button type="button" variant="outline" onClick={onCamera} disabled={isUploading}>Retake Photo</Button>
+            <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
+              Upload Another Image
+            </Button>
+            <Button type="button" variant="ghost" onClick={onRotate} disabled={isUploading}>Rotate Right</Button>
+            {insufficient && <Button type="button" variant="ghost" onClick={onManualEntry} disabled={isUploading}>
+              Edit Detected Values
+            </Button>}
+          </div>
+        </>
       ) : (
         <div className={isDragOver ? "dropzone is-over" : "dropzone"}
           onDragOver={(event) => { event.preventDefault(); setIsDragOver(true); }}
@@ -38,14 +51,22 @@ export default function LabelUploadForm({
             setIsDragOver(false);
             onSelectImage(event.dataTransfer.files?.[0]);
           }}>
-          <span className="dropzone__icon"><Icon name="upload" size={26} /></span>
-          <h2 className="dropzone__title">Upload a label photo</h2>
+          <span className="dropzone__icon"><Icon name="image" size={28} /></span>
+          <h2 className="dropzone__title">Add a label photo</h2>
           <p className="dropzone__hint">Keep the nutrition table and ingredients in frame.</p>
-          <Button type="button" variant="primary" onClick={() => fileInputRef.current?.click()}>Browse files</Button>
+          <div className="label-result-actions">
+            <Button type="button" variant="primary" onClick={onCamera}>
+              <Icon name="camera" size={17} /> Take a Photo
+            </Button>
+            <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()}>
+              <Icon name="upload" size={17} /> Upload Image
+            </Button>
+          </div>
           <p className="small muted">JPG, PNG or WebP up to 15 MB</p>
         </div>
       )}
       {uploadError && <p className="panel panel--danger small" role="alert">{uploadError}</p>}
+      {isUploading && <p className="label-scan-progress small" role="status">{scanPhase}</p>}
       {selectedImage && (
         <Button type="submit" variant="primary" size="lg" block disabled={isUploading}>
           {isUploading && <Spinner />}
@@ -53,9 +74,9 @@ export default function LabelUploadForm({
         </Button>
       )}
       <div className="row row--between">
-        <Button type="button" variant="ghost" size="sm" onClick={onManualEntry} disabled={isUploading}>
+        {!insufficient && <Button type="button" variant="ghost" size="sm" onClick={onManualEntry} disabled={isUploading}>
           Enter label values
-        </Button>
+        </Button>}
         <details className="label-upload-disclosure small muted">
           <summary>Image processing</summary>
           <ImageProcessingDisclosure />

@@ -15,6 +15,8 @@ from app.services.image_intelligence import (
     create_preprocessed_variants,
     detect_food_symbols,
 )
+from app.services.label_parser import parse_label_text
+from app.services.nutrition_table_ocr import read_table, table_regions
 
 ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
 MAX_IMAGE_PIXELS = 25_000_000
@@ -602,6 +604,35 @@ def _run_ocr(
     return text, lines, confidences
 
 
+def _label_coverage(parsed: dict) -> int:
+    fields = parsed["extracted_fields"]
+    return (
+        sum(item["value"] is not None for item in parsed["nutrients"].values())
+        + sum(bool(fields[name]["value"]) for name in (
+            "product_name", "ingredients", "allergens", "may_contain", "fssai_license_number",
+        ))
+        + 2 * bool(parsed["basis"])
+    )
+
+
+def _quarter_turn(variant: ImageVariant, angle: int) -> ImageVariant:
+    if not angle:
+        return variant
+    height, width = variant.image.shape[:2]
+    flag, matrix = {
+        90: (cv2.ROTATE_90_CLOCKWISE, [[0, -1, height - 1], [1, 0, 0], [0, 0, 1]]),
+        180: (cv2.ROTATE_180, [[-1, 0, width - 1], [0, -1, height - 1], [0, 0, 1]]),
+        270: (cv2.ROTATE_90_COUNTERCLOCKWISE, [[0, 1, 0], [-1, 0, width - 1], [0, 0, 1]]),
+    }[angle]
+    return ImageVariant(
+        image=cv2.rotate(variant.image, flag),
+        method=f"quarter_turn_{angle}",
+        source_to_processed=np.array(matrix) @ variant.source_to_processed,
+        skew_correction_degrees=0,
+        perspective_corrected=False,
+    )
+
+
 def extract_image_data(image_bytes: bytes) -> dict:
     """Run local multi-pass OCR and return evidence-preserving image metadata."""
     try:
@@ -621,137 +652,235 @@ def extract_image_data(image_bytes: bytes) -> dict:
 
         with Image.open(BytesIO(image_bytes)) as image:
             exif_orientation = image.getexif().get(274, 1)
-            normalized_image = ImageOps.exif_transpose(image).convert("RGB")
-            variants, processing = create_preprocessed_variants(normalized_image)
-            processing["orientation_corrected"] = exif_orientation not in (None, 1)
-            source_size = normalized_image.size
-            pass_results = []
-            raw_texts = []
-            all_confidences = []
-            for variant in variants:
-                text, lines, confidences = _run_ocr(
-                    variant.image,
-                    variant=variant,
-                    source_size=source_size,
-                    config="--psm 6",
-                )
-                raw_texts.append(text)
-                all_confidences.extend(confidences)
-                mean_confidence = _mean_confidence(confidences)
-                pass_results.append(
-                    {
-                        "variant": variant,
-                        "text": text,
-                        "lines": lines,
-                        "confidences": confidences,
-                        "mean_confidence": mean_confidence,
-                        "score": (
-                            (mean_confidence or 0)
-                            + min(len(lines), 25) * 0.25
-                        ),
-                    }
-                )
+            oriented = ImageOps.exif_transpose(image)
+            if "A" in oriented.getbands() or "transparency" in oriented.info:
+                pixels = oriented.convert("RGBA")
+                normalized = Image.new("RGB", pixels.size, "white")
+                normalized.paste(pixels, mask=pixels.getchannel("A"))
+            else:
+                normalized = oriented.convert("RGB")
+        source_size = normalized.size
+        variants, processing = create_preprocessed_variants(normalized)
+        passes = []
 
-            best = max(
-                pass_results,
-                key=lambda result: result["score"],
-                default=None,
+        def read_pass(variant, psm, rotation=0, offset=(0, 0)):
+            text, lines, confidences = _run_ocr(
+                variant.image, variant=variant, source_size=source_size,
+                config=f"--psm {psm}", crop_offset=offset,
             )
-            if best is None:
-                return {
-                    "ocr_text": "",
-                    "regions": [],
-                    "fields": [],
-                    "symbol_detection": detect_food_symbols(normalized_image),
-                    "processing": processing,
-                    "ocr_quality": {
-                        "mean_word_confidence": None,
-                        "confidence_basis": "Tesseract word-level TSV confidence; not field truth.",
-                    },
-                    "ocr_passes": [],
-                }
-
-            best_lines = best["lines"]
-            best_variant = best["variant"]
-            processed_size = (best_variant.image.shape[1], best_variant.image.shape[0])
-            regions = _regions_from_lines(
-                best_lines,
-                processed_size=processed_size,
-                source_size=source_size,
-                transform=best_variant.source_to_processed,
-            )
-            region_lines = []
-            for region_type, crop, offset in _region_crops(best_variant.image, regions):
-                if crop.size == 0:
-                    continue
-                config = "--psm 6"
-                text, lines, confidences = _run_ocr(
-                    crop,
-                    variant=best_variant,
-                    source_size=source_size,
-                    config=config,
-                    crop_offset=offset,
-                )
-                raw_texts.append(text)
-                region_lines.extend(lines)
-                all_confidences.extend(confidences)
-                region = next(
-                    (item for item in regions if item["region_type"] == region_type),
-                    None,
-                )
-                if region is not None and text.strip():
-                    region["extracted_text"] = _merge_ocr_text(
-                        region["extracted_text"],
-                        text,
-                    )
-                    region["processing_method"] += f", region_ocr:{region_type}"
-
-            all_lines = [
-                line
-                for result in pass_results
-                for line in result["lines"]
-            ] + region_lines
-            ocr_text = _merge_ocr_text(
-                *raw_texts,
-                *[line["text"] for line in region_lines],
-            )
-            from app.services.label_parser import parse_label_text
-
-            parsed = parse_label_text(ocr_text)
-            fields = _field_metadata(parsed, all_lines, regions)
-            return {
-                "ocr_text": ocr_text,
-                "raw_ocr_text": ocr_text,
-                "regions": [
-                    {key: value for key, value in region.items() if key != "processed_coordinates"}
-                    for region in regions
-                ],
-                "fields": fields,
-                "symbol_detection": detect_food_symbols(normalized_image),
-                "processing": {
-                    **processing,
-                    "selected_variant": best_variant.method,
-                    "ocr_strategies_run": len(variants),
-                    "region_ocr_runs": len(region_lines) > 0,
-                    "original_image_unchanged": True,
-                },
-                "ocr_quality": {
-                    "mean_word_confidence": _mean_confidence(all_confidences),
-                    "confidence_basis": (
-                        "Mean Tesseract word-level TSV confidence across OCR passes; "
-                        "not calibrated field correctness or regulatory evidence."
-                    ),
-                },
-                "ocr_passes": [
-                    {
-                        "processing_method": result["variant"].method,
-                        "mean_word_confidence": result["mean_confidence"],
-                        "line_count": len(result["lines"]),
-                        "text": result["text"],
-                    }
-                    for result in pass_results
-                ],
+            parsed = parse_label_text(text)
+            coverage = _label_coverage(parsed)
+            mean = _mean_confidence(confidences)
+            sideways = bool(lines) and sum(
+                line["processed_coordinates"]["height"] > line["processed_coordinates"]["width"] * 1.25
+                for line in lines
+            ) >= len(lines) * .5
+            result = {
+                "variant": variant, "text": text, "lines": lines,
+                "confidence": mean, "psm": psm, "rotation": rotation,
+                "coverage": coverage, "parsed": parsed,
+                "sideways": sideways,
+                "rank": coverage * 12 + (mean or 0) / 5 - 30 * sideways,
             }
+            passes.append(result)
+            return result
+
+        for variant in variants:
+            read_pass(variant, 6)
+        best = max(passes, key=lambda result: result["rank"])
+        if best["coverage"] < 8:
+            read_pass(variants[0], 11)
+            read_pass(variants[0], 3)
+            best = max(passes, key=lambda result: result["rank"])
+
+        rotation = 0
+        if best["coverage"] < 3 or best["sideways"]:
+            for angle in (90, 180, 270):
+                read_pass(_quarter_turn(variants[0], angle), 11, angle)
+            winner = max(passes, key=lambda result: result["rank"])
+            if winner["rotation"] and winner["coverage"] >= max(
+                2, best["coverage"] - 1 if best["sideways"] else best["coverage"] + 1
+            ):
+                rotation = winner["rotation"]
+                read_pass(winner["variant"], 6, rotation)
+                best = max((entry for entry in passes if entry["rotation"] == rotation),
+                           key=lambda result: result["rank"])
+
+        variant = best["variant"]
+        height, width = variant.image.shape[:2]
+        regions = _regions_from_lines(
+            best["lines"], processed_size=(width, height), source_size=source_size,
+            transform=variant.source_to_processed,
+        )
+        accepted = best["parsed"]
+        evidence = list(best["lines"])
+        if not accepted["ingredients_text"]:
+            ingredient_candidates = [
+                entry for entry in passes
+                if entry["rotation"] == rotation and entry["parsed"]["ingredients"]
+                and len(entry["parsed"]["ingredients_text"] or "") >= 8
+            ]
+            if ingredient_candidates:
+                ingredient_pass = max(ingredient_candidates, key=lambda entry: entry["rank"])
+                for field in ("ingredients", "ingredients_text"):
+                    accepted[field] = ingredient_pass["parsed"][field]
+                    accepted["extracted_fields"][field] = ingredient_pass["parsed"]["extracted_fields"][field]
+                evidence.extend(ingredient_pass["lines"])
+
+        def read_column(column, offset, numeric_method=None):
+            xscale = 4 if numeric_method else 3
+            enlarged = cv2.resize(column, None, fx=xscale, fy=3, interpolation=cv2.INTER_CUBIC)
+            if numeric_method in {"adaptive", "clean"}:
+                enlarged = cv2.adaptiveThreshold(enlarged, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 21, 13)
+            elif numeric_method == "otsu":
+                _, enlarged = cv2.threshold(enlarged, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+            enlarged = cv2.copyMakeBorder(enlarged, 12, 12, 12, 12, cv2.BORDER_CONSTANT, value=255)
+            config = "--psm 6" + (" -c tessedit_char_whitelist=0123456789.," if numeric_method else "")
+            data = pytesseract.image_to_data(_image_to_pil(enlarged), config=config, output_type=Output.DICT)
+            x, y = offset
+            place = np.array([[xscale, 0, 12-xscale*x], [0, 3, 12-3*y], [0, 0, 1]])
+            column_variant = ImageVariant(
+                enlarged, "nutrition_grid_column", place @ grid_variant.source_to_processed,
+                grid_variant.skew_correction_degrees, grid_variant.perspective_corrected,
+            )
+            lines, _ = _parse_ocr_data(data, variant=column_variant, source_size=source_size)
+            for line in lines:
+                box = line["processed_coordinates"]
+                box.update(x=x + (box["x"] - 12) / xscale, y=y + (box["y"] - 12) / 3,
+                           width=box["width"] / xscale, height=box["height"] / 3)
+            return lines
+
+        selected_table = None
+        grids = []
+        table_only = False
+        nutrient_count = sum(field["value"] is not None for field in accepted["nutrients"].values())
+        if nutrient_count < 8:
+            grid_source = (
+                variants[0] if max(source_size) > MAX_OCR_IMAGE_DIMENSION else
+                ImageVariant(np.asarray(normalized), "nutrition_grid", np.eye(3), 0, False)
+            )
+            turns = [rotation]
+            if best["coverage"] < 3:
+                turns.extend(angle for angle in (90, 270, 180, 0) if angle != rotation)
+            for angle in turns:
+                grid_variant = _quarter_turn(grid_source, angle)
+                trial_grids = table_regions(grid_variant.image)
+                if angle == rotation:
+                    grids = trial_grids
+                tables = [
+                    (table, grid) for grid in trial_grids
+                    if (table := read_table(*grid[:3], grid[4], read_column)) is not None
+                ]
+                # Separate complete grids can describe different products or
+                # preparations. Never combine their values.
+                if len(tables) != 1:
+                    continue
+                (parsed_table, table_text, table_lines), grid = tables[0]
+                if sum(field["value"] is not None for field in parsed_table["nutrients"].values()) <= nutrient_count:
+                    continue
+                for field in ("basis", "nutrients"):
+                    accepted[field] = parsed_table[field]
+                    accepted["extracted_fields"][field] = parsed_table["extracted_fields"][field]
+                table_only = angle != rotation or len(trial_grids) > 1
+                grids = trial_grids
+                rotation = angle
+                selected_table = table_text
+                evidence.extend(table_lines)
+                crop, _, (x, y), _, _ = grid
+                regions = [region for region in regions if region["region_type"] != "nutrition"] + [{
+                    "region_type": "nutrition",
+                    "source_coordinates": _map_ocr_box(
+                        x, y, crop.shape[1], crop.shape[0],
+                        transform=grid_variant.source_to_processed, source_size=source_size,
+                    ),
+                    "extracted_text": table_text,
+                    "ocr_confidence": _mean_confidence([line["ocr_confidence"] for line in table_lines]),
+                    "confidence_state": "MEDIUM_CONFIDENCE",
+                    "processing_method": "nutrition_grid_column",
+                    "review_status": "NEEDS_MANUAL_REVIEW",
+                }]
+                break
+
+        ocr_text = best["text"]
+        if table_only:
+            accepted = parse_label_text(selected_table)
+            ocr_text = selected_table
+        elif grids and selected_table is None and not accepted["basis"]:
+            # A recognized grid without a readable header has no reliable
+            # attribution for any standalone number or percentage.
+            for field in accepted["nutrients"].values():
+                field["value"] = None
+        if not table_only and not accepted["fssai_license_number"]["value"]:
+            license_candidates = [
+                entry for entry in passes
+                if entry["rotation"] == rotation and entry["parsed"]["fssai_license_number"]["value"]
+            ]
+            numbers = {entry["parsed"]["fssai_license_number"]["value"] for entry in license_candidates}
+            if len(numbers) == 1:
+                number = next(iter(numbers))
+                corroboration = sum(
+                    any(number in re.sub(r"[\s-]+", "", line)
+                        for line in entry["text"].splitlines() if re.search(r"\blic\b|\bfssai\b", line, re.I))
+                    for entry in passes if entry["rotation"] == rotation
+                )
+                if corroboration >= 2:
+                    candidate = max(license_candidates, key=lambda entry: entry["rank"])
+                    field = candidate["parsed"]["fssai_license_number"]
+                    accepted["fssai_license_number"] = field
+                    accepted["extracted_fields"]["fssai_license_number"] = field
+                    ocr_text = ocr_text.rstrip() + "\n" + field["source_text"]
+                    evidence.extend(candidate["lines"])
+        accepted["ocr_text"] = ocr_text
+        fields = _field_metadata(accepted, evidence, regions)
+        # Keep very weak text in the review metadata even when it is too
+        # uncertain for automatic ingredient or nutrient analysis.
+        for field in fields:
+            confidence = field["ocr_confidence"]
+            if confidence is None or confidence >= 40:
+                continue
+            name = field["field_name"]
+            if name.startswith("nutrients."):
+                accepted["nutrients"][name.split(".", 1)[1]]["value"] = None
+            elif name in {"ingredients", "ingredients_text"}:
+                for key in ("ingredients", "ingredients_text"):
+                    accepted[key] = None
+                    accepted["extracted_fields"][key]["value"] = None
+        return {
+            "ocr_text": ocr_text,
+            "parsed_label": accepted,
+            "raw_ocr_text": "\n\n".join(dict.fromkeys(entry["text"] for entry in passes if entry["text"].strip())),
+            "regions": [
+                {key: value for key, value in region.items() if key != "processed_coordinates"}
+                for region in regions
+            ],
+            "fields": fields,
+            "symbol_detection": detect_food_symbols(normalized.rotate(-rotation, expand=True) if rotation else normalized),
+            "processing": {
+                **processing,
+                "orientation_corrected": exif_orientation not in (None, 1) or bool(rotation),
+                "orientation_rotation_degrees": rotation,
+                "orientation_handling": "EXIF is applied first. Weak reads are checked at three additional orientations.",
+                "selected_variant": variant.method,
+                "ocr_strategies_run": len(passes),
+                "region_ocr_runs": selected_table is not None,
+                "multiple_table_regions": len(grids) > 1,
+                "original_image_unchanged": True,
+            },
+            "ocr_quality": {
+                "mean_word_confidence": best["confidence"],
+                "confidence_basis": "Tesseract word-level TSV confidence for the selected pass; not calibrated field correctness.",
+            },
+            "ocr_passes": [
+                {
+                    "processing_method": entry["variant"].method,
+                    "page_segmentation_mode": entry["psm"],
+                    "mean_word_confidence": entry["confidence"],
+                    "line_count": len(entry["lines"]),
+                    "text": entry["text"],
+                }
+                for entry in passes
+            ] + ([{"processing_method": "nutrition_grid_column", "text": selected_table}] if selected_table else []),
+        }
     except OCRServiceError:
         raise
     except cv2.error as error:
@@ -772,5 +901,5 @@ def extract_image_data(image_bytes: bytes) -> dict:
 
 
 def extract_text(image_bytes: bytes) -> str:
-    """Compatibility wrapper returning only merged OCR text."""
+    """Compatibility wrapper returning the OCR text used for label analysis."""
     return extract_image_data(image_bytes)["ocr_text"]

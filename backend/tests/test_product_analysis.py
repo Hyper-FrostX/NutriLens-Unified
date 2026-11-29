@@ -10,6 +10,33 @@ from main import app
 client = TestClient(app)
 
 
+def test_guest_scan_preferences_reuse_rules_without_changing_the_general_health_score():
+    payload = {
+        "basis": "per_100g", "sugar_g": 28, "sugar_unit": "g", "added_sugar_g": 25,
+        "added_sugar_unit": "g", "sodium_mg": 820, "sodium_unit": "mg",
+        "saturated_fat_g": 11, "saturated_fat_unit": "g",
+        "ingredients_text": "Wheat flour, milk powder", "may_contain": ["Peanuts"],
+        "label_text": "Vegetarian",
+    }
+    general = client.post("/analyze/product", json=payload).json()
+    selected = {"health_conditions": ["Diabetes", "Hypertension"],
+                "allergens": ["Dairy", "Peanuts"], "dietary_preferences": ["Vegetarian"],
+                "nutrition_goals": ["lower_sodium"]}
+    personalized = client.post("/analyze/product", json={**payload, "scan_preferences": selected})
+    assert personalized.status_code == 200
+    report = personalized.json()
+    assert general["nutrition"]["health_score"] == report["nutrition"]["health_score"]
+    assessment = report["food_intelligence"]["personal_suitability"]
+    by_factor = {item["factor"]: item for item in assessment["assessments"]}
+    for factor in ("condition:Diabetes", "condition:Hypertension", "allergen:Dairy",
+                   "allergen:Peanuts", "nutrition_goal:lower_sodium"):
+        assert by_factor[factor]["status"] == "potential_conflict"
+    assert by_factor["allergen:Peanuts"]["evidence"][0]["detection_source"] == "may_contain_statement"
+    assert by_factor["dietary_preference:Vegetarian"]["status"] == "matches"
+    missing = client.post("/analyze/product", json={"scan_preferences": selected}).json()
+    assert missing["food_intelligence"]["personal_suitability"]["score_status"] == "insufficient_data"
+
+
 def test_product_analysis_composes_existing_services_and_keeps_declarations_distinct():
     response = client.post(
         "/analyze/product",

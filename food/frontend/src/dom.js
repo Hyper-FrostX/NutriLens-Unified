@@ -96,6 +96,7 @@ export function html(markup) {
  * ~30 of them and it saves a request plus a fetch-ordering problem on first
  * paint. */
 const PATHS = {
+  menu: "M4 6h16M4 12h16M4 18h16",
   camera:
     "M14.5 4h-5L8 6.5H5A2 2 0 0 0 3 8.5v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-3L14.5 4Z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z",
   upload: "M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",

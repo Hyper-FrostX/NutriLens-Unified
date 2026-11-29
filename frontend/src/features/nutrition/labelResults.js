@@ -125,6 +125,7 @@ export function getHealthierAlternatives(alternatives) {
       image: typeof item.image_url === "string" && /^https?:\/\//.test(item.image_url) ? item.image_url : "",
       advantages,
       tradeoffs: item.tradeoffs?.map(comparison).filter(Boolean) ?? [],
+      reason: item.selection_reasons?.find((reason) => typeof reason === "string" && reason.startsWith("Improves ")),
     }];
   }).slice(0, 3);
 }

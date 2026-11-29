@@ -11,9 +11,16 @@ import time
 
 import httpx
 import uvicorn
+from common import (
+    FOOD,
+    FRONTEND,
+    LABEL,
+    ROOT,
+    local_caches,
+    project_path,
+    python_executable,
+)
 from dotenv import load_dotenv
-
-from common import FOOD, FRONTEND, LABEL, ROOT, local_caches, project_path, python_executable
 
 
 def generated_secret(directory):
@@ -40,7 +47,9 @@ def configure_label(state):
     from alembic import command
     from alembic.config import Config
     from app.database.config import get_session_factory
-    from app.repositories.ingredient_knowledge_repository import IngredientKnowledgeRepository
+    from app.repositories.ingredient_knowledge_repository import (
+        IngredientKnowledgeRepository,
+    )
     from app.security.tokens import get_jwt_secret_key
     from main import app
 

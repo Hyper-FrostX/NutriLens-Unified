@@ -2,29 +2,37 @@
 
 LabelLens combines meal-photo nutrition estimation and packaged-food label analysis in one local application. It opens directly to **Food Scan**. **Label Scanning** uses the same header and theme. Switching tabs retains the current image, review, or result in each workflow.
 
+Use the header menu to open navigation for the current workspace. The drawer starts closed and overlays the workspace on smaller screens. The theme control in the header applies to both scanners.
+
 | Module | Workflow |
 | --- | --- |
-| Food Scan | Upload a dish or mixed plate. Confirm the proposed foods, then edit grams or piece counts to estimate calories and macros. |
-| Label Scanning | Upload a packaged-food label, review local OCR, then inspect nutrition flags, ingredients, additives, allergen declarations, FSSAI checks, and the rule-based report. Sign in to save label history and preferences. |
+| Food Scan | Take or upload a photo of a dish or mixed plate. Confirm the proposed foods, then edit grams or piece counts to estimate calories and macros. |
+| Label Scanning | Take or upload a package photo. Add optional health conditions, allergies, dietary preferences, and nutrition goals before scanning. Review the Health Score and the available findings, or choose **Edit Detected Values** to correct a scan. Guest preferences last for the current app session. Accounts can save preferences to their profile. |
 
-## Windows 11
+## Install from Git
+
+You need access to the private repository and an internet connection for the clone and initial dependency installation. Install Git, Python 3.14, Node.js 24 LTS with npm, and Tesseract with English (`eng`) language data. Setup installs the Python and npm dependencies into the checkout, builds the frontend, and installs the bundled model files.
+
+### Windows 11
 
 Install 64-bit Python 3.14, Node.js 24 LTS, and Tesseract with English language data. LabelLens detects Tesseract on PATH or at the standard Windows installation path. For a custom installation, set `TESSERACT_CMD` in the project’s `.env`.
 
-Place `nutriai-inference-private.zip` in `release/` beside the extracted source. In PowerShell at the project root, run:
-
 ```powershell
+git clone https://github.com/Hyper-FrostX/NutriLens-Unified.git
+cd NutriLens-Unified
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup_windows.ps1 -Torch cpu
 powershell -NoProfile -ExecutionPolicy Bypass -File .\start_windows.ps1
 ```
 
 If you have a supported NVIDIA driver and want the CUDA wheel, use `-Torch cuda` during setup. Setup installs the selected PyTorch wheel in this project’s isolated Food Scan environment. Use `--device cpu` with the startup script to use CPU inference, including with the CUDA wheel installed.
 
-## Apple Silicon macOS
+### Apple Silicon macOS
 
-Install native arm64 Python 3.14, Node.js 24 LTS, and Tesseract with English language data. On a machine with Homebrew, `brew install python@3.14 node@24 tesseract` supplies the prerequisites. Ensure `python3.14`, `node`, `npm`, and `tesseract` are on PATH before setup. Place the inference archive in `release/`.
+Use native arm64 Python. On a machine with Homebrew, `brew install git python@3.14 node@24 tesseract` supplies the prerequisites. Put `$(brew --prefix node@24)/bin` on PATH if Homebrew keeps Node.js 24 keg-only. Check that `python3.14`, `node`, `npm`, and `tesseract` are available before setup.
 
 ```bash
+git clone https://github.com/Hyper-FrostX/NutriLens-Unified.git
+cd NutriLens-Unified
 bash setup_macos.sh
 bash start_macos.sh
 ```
@@ -35,11 +43,13 @@ The Food Scan runtime selects an available CUDA or MPS device where supported an
 
 Open `http://127.0.0.1:8000` when the terminal prints `LabelLens is ready at http://127.0.0.1:8000`. The launcher checks the homepage before printing this line. Press Ctrl+C in the startup terminal to stop both services. [Review walkthrough](docs/REVIEW.md)
 
-The scripts create two project-local Python environments under `.runtime/`, install Vite dependencies under `frontend/node_modules/`, build the frontend, and verify all four model files. Download caches and temporary files stay under the project. After setup, Food Scan uses the packaged models and nutrition references offline. OCR and deterministic label reports also work locally with Tesseract installed.
+After setup, Food Scan uses the packaged models and nutrition references offline. Label OCR, personalized analysis, and grounded Q&A also work locally. Optional Gemini features and remote product lookups require internet access. Project-local dependencies and caches live in `.runtime/`, `frontend/node_modules/`, and `.work/`.
+
+**Take a Photo** opens a live camera on the loopback address or on an HTTPS deployment. Allow camera access in the browser, capture a frame, and select **Use Photo**. Label Scanning also offers rotation and a framing guide. If camera access is unavailable, choose **Upload Image**. Photograph one label panel at a time so its nutrient values, serving basis, and declarations stay together.
 
 ## Model installation
 
-Use the matching private inference archive obtained through authorized project access. The setup scripts install it into `food/backend/models/release/` and verify the four file hashes against the model manifest. The same verification runs on startup. [Model manifest](food/deployment/models.json) · [Manual verification and rollback](docs/MODELS.md)
+Git retrieves `release/nutriai-inference-private.zip` with the source. Setup checks the archive’s SHA-256 and manifest, then verifies all four weights before installing them into `food/backend/models/release/`. Setup reuses a valid installation and startup verifies the installed weights before loading them. The default profile runs the calibrated 36-class classifier and dedicated food-region detector. The other two weights support explicit rollback profiles. [Model manifest](food/deployment/models.json) · [Manual verification and rollback](docs/MODELS.md)
 
 ## Configuration and databases
 
@@ -47,7 +57,7 @@ Optional settings belong in a root `.env` based on `.env.example`. CLI flags suc
 
 - **Food Scan** uses its own SQLite database and upload directory. The Food Scan meal journal and accounts retain their upstream behavior.
 - **Label Scanning** uses its own SQLite database for the portable default. The application applies the existing five Alembic migrations and idempotently seeds the ingredient knowledge base on startup. To use PostgreSQL, create an empty database and role with schema permissions, then set `LABEL_DATABASE_URL` to a `postgresql+psycopg://` connection URL. Percent-encode password characters when needed. Backup and use your own dedicated database if connecting an existing installation.
-- **Grounded Q&A** can answer from the current rule-based report. To enable the optional hosted Gemini path, set `AI_PROVIDER=gemini`, `AI_API_KEY`, and an enabled `AI_MODEL`. Image extraction may send the uploaded label to Gemini when enabled, as disclosed in the UI. Set `DISABLE_GEMINI_VISION=true` if you want the provider for Q&A while keeping OCR local.
+- **Grounded Q&A** can answer from the current rule-based report. Personalized reports use the local answer path. To enable the optional hosted Gemini path for other reports, set `AI_PROVIDER=gemini`, `AI_API_KEY`, and an enabled `AI_MODEL`. The existing optional Gemini image path may receive the uploaded label when configured. Set `DISABLE_GEMINI_VISION=true` to keep label images local.
 
 ## Project layout
 
@@ -77,15 +87,16 @@ Nutrition totals are reference estimates. Mixed plates can produce suggestions o
 
 ## License and attribution
 
-The local integration includes NutriAI source and synthetic demo imagery from a private academic release. Public redistribution clearance for this integration remains pending, including the NutriAI source grant, the Ultralytics licensing path, and applicable image and model-weight rights. The model weights, training datasets and private benchmark assets are kept outside Git. [License and attribution notices](docs/LICENSE-NOTICES.md)
+This release bundles NutriAI source, inference weights, and synthetic demo imagery for authorized private access. Public redistribution clearance remains pending, including the NutriAI source grant, the Ultralytics licensing path, and applicable image and model-weight rights. [License and attribution notices](docs/LICENSE-NOTICES.md)
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| Missing or mismatched model | Put the matching private inference ZIP in `release/` or pass its path with `-Models` on Windows or `--models` on macOS. The verifier reports which file failed. |
+| Missing or mismatched model | Rerun setup to repair the installed files from the bundled archive. Restore `release/nutriai-inference-private.zip` from the same Git revision if the verifier reports an archive error. |
 | Port already in use | Stop the other application or pass `--port 8001` to startup. |
 | OCR unavailable | Run `tesseract --version` and check that `eng` appears in `tesseract --list-langs`. Set `TESSERACT_CMD` if Tesseract is installed outside the standard search paths. |
+| Camera unavailable | Use HTTPS or the local launch URL, check the browser’s site permission and OS camera access, close any other app using the webcam, or upload an image. |
 | CUDA initialization fails | Check the NVIDIA driver and install with `-Torch cuda`, or start with `--device cpu`. |
 | MPS operator fails | Start with `--device cpu` on the same macOS installation. |
 | PostgreSQL migration fails | Check the database URL, login, database existence, and the role’s schema permissions. SQLite is available with `LABEL_DATABASE_URL` blank. |

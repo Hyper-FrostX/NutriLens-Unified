@@ -10,14 +10,14 @@ LabelLens combines the LabelLens project with source and model assets from the v
 
 ## GitHub publication review
 
-GitHub reports `Hyper-FrostX/LabelLens` as public. The complete integration belongs in local Git history until the outstanding publication permissions are resolved. [Repository metadata](https://api.github.com/repos/Hyper-FrostX/LabelLens)
+The complete model bundle is intended for an access-controlled repository and authorized collaborators. Public publication requires the outstanding permissions below. [NutriLens-Unified repository metadata](https://api.github.com/repos/Hyper-FrostX/NutriLens-Unified)
 
 | Material | Outstanding permission |
 | --- | --- |
 | NutriAI-derived source and demo assets | The upstream release is for private project review and includes no project-wide redistribution license. Public distribution requires a grant covering the incorporated material. [Upstream notices](../food/deployment/LICENSE-NOTICES.md) |
 | Ultralytics YOLO code and weights | Ultralytics describes AGPL-3.0 and Enterprise licensing paths. The integration has no documented Enterprise grant or confirmed authority to release the complete applicable source under AGPL-3.0. Excluding weight files from Git leaves questions about the integrated project’s distribution terms. [Ultralytics license](https://www.ultralytics.com/license) |
 | Training datasets and images | The pinned SOHL classification dataset declares CC BY 4.0, the pinned Bharat dataset declares CC0 and the pinned SOHL detector dataset declares MIT. The declarations leave provenance and underlying image rights to verify. [SOHL classifier metadata](https://huggingface.co/api/datasets/SohlHealth/enhanced-indian-food-classification/revision/f2dd4e889747daaa49d95f74beb9b94b75a77161) · [Bharat dataset](https://huggingface.co/datasets/bharat-raghunathan/indian-foods-dataset/tree/ef509a8b4bfd46b76530ad329f81586faf904aad) · [SOHL detector dataset](https://huggingface.co/datasets/SohlHealth/sohl-multidish-yolo-dataset/tree/ef83f6636e5d9e0593aeaecae49ef05ef418693a) |
-| Trained weights | Clear the initial pretrained weights, fine-tuned derivatives and applicable training-data terms before distributing the model bundle. The bundle, checkpoints and private fixtures are excluded from Git. [TorchVision pretrained weights](https://docs.pytorch.org/vision/stable/models.html#general-information-on-pre-trained-weights) |
+| Trained weights | Clear the initial pretrained weights, fine-tuned derivatives and applicable training-data terms before distributing the inference bundle beyond authorized private access. The Git asset contains inference weights. Training checkpoints and private benchmark fixtures stay outside Git. [TorchVision pretrained weights](https://docs.pytorch.org/vision/stable/models.html#general-information-on-pre-trained-weights) |
 | PortionNet source and diagram | The imported optional implementation retains its author credits and paper citation. The upstream GitHub metadata reports no detected license. Verify a grant for the code and diagram before public redistribution. [PortionNet repository metadata](https://api.github.com/repos/darrinbright/PortionNet) |
 
 [Upstream model, nutrition, dataset and fixture notices](../food/deployment/LICENSE-NOTICES.md) · [LabelLens ingredient evidence](../backend/docs/ingredient-evidence-sources.md)

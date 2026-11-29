@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import LabelNavigation from "./components/layout/LabelNavigation";
 import "./styles/components.css";
@@ -11,14 +11,6 @@ import { LabelScanningModule } from "./modules/labelScanning";
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "/api/label"
 ).replace(/\/+$/, "");
-
-function hasCompletedOnboarding() {
-  try {
-    return window.localStorage.getItem("labellens-onboarding-complete") === "true";
-  } catch {
-    return false;
-  }
-}
 
 async function readProfileResponse(response, onAuthExpired) {
   if (response.status === 401) {
@@ -42,26 +34,28 @@ async function readProfileResponse(response, onAuthExpired) {
   return data;
 }
 
+const emptyPreferences = {
+  healthConditions: [], allergens: [], dietaryPreferences: [], nutritionGoals: [], expertiseLevel: "beginner",
+};
+
+function fromProfile(profile) {
+  return {
+    healthConditions: profile.health_conditions ?? [],
+    allergens: profile.allergens ?? [],
+    dietaryPreferences: profile.dietary_preferences ?? [],
+    nutritionGoals: profile.nutrition_goals ?? [],
+    expertiseLevel: profile.expertise_level,
+    profileLoaded: true,
+  };
+}
+
 export default function App({ slots }) {
   const [activeSection, setActiveSection] = useState("analyzer");
-  const [showOnboarding, setShowOnboarding] = useState(() => !hasCompletedOnboarding());
-  const [requiresSignIn, setRequiresSignIn] = useState(false);
   const [isSavingPreferences, setIsSavingPreferences] = useState(false);
-  const [preferencesError, setPreferencesError] = useState("");
-  const [onboardingStorageWarning, setOnboardingStorageWarning] = useState("");
   const [preferenceNotice, setPreferenceNotice] = useState("");
   const [preferenceNoticeKind, setPreferenceNoticeKind] = useState("success");
-  const onboardingTouchedRef = useRef({
-    healthConditions: false,
-    allergens: false,
-  });
-  const [preferences, setPreferences] = useState({
-    healthConditions: [],
-    allergens: [],
-    expertiseLevel: "beginner",
-  });
+  const [preferences, setPreferences] = useState(emptyPreferences);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
-  const [showIngredientExplorer, setShowIngredientExplorer] = useState(false);
   const [authSession, setAuthSession] = useState(null);
   const [sessionExpired, setSessionExpired] = useState(false);
 
@@ -72,8 +66,7 @@ export default function App({ slots }) {
     const timeout = window.setTimeout(() => {
       setAuthSession(null);
       setSessionExpired(true);
-      setPreferences({ healthConditions: [], allergens: [], expertiseLevel: "beginner" });
-      onboardingTouchedRef.current = { healthConditions: false, allergens: false };
+      setPreferences(emptyPreferences);
     }, Math.max(0, remaining));
     return () => window.clearTimeout(timeout);
   }, [authSession]);
@@ -81,16 +74,14 @@ export default function App({ slots }) {
   const updateAuthSession = useCallback((accessToken, expiresIn = 1800) => {
     if (typeof accessToken !== "string" || !accessToken) {
       setAuthSession(null);
-      setPreferences({ healthConditions: [], allergens: [], expertiseLevel: "beginner" });
-      onboardingTouchedRef.current = { healthConditions: false, allergens: false };
+      setPreferences(emptyPreferences);
       return;
     }
     const session = createAuthSession(accessToken, expiresIn);
     if (!session) {
       setAuthSession(null);
       setSessionExpired(true);
-      setPreferences({ healthConditions: [], allergens: [], expertiseLevel: "beginner" });
-      onboardingTouchedRef.current = { healthConditions: false, allergens: false };
+      setPreferences(emptyPreferences);
       return;
     }
     setAuthSession(session);
@@ -100,107 +91,20 @@ export default function App({ slots }) {
   const expireAuthSession = useCallback(() => {
     setAuthSession(null);
     setSessionExpired(true);
-    setPreferences({ healthConditions: [], allergens: [], expertiseLevel: "beginner" });
-    onboardingTouchedRef.current = { healthConditions: false, allergens: false };
+    setPreferences(emptyPreferences);
   }, []);
 
   const updatePreferences = useCallback((nextPreferences) => {
     setPreferences((current) => ({ ...current, ...nextPreferences }));
   }, []);
 
-  const onPreferencesLoaded = useCallback(
-    (profile) => {
-      setPreferences((current) => ({
-        ...current,
-        ...(!showOnboarding || !onboardingTouchedRef.current.healthConditions
-          ? { healthConditions: profile.health_conditions }
-          : {}),
-        ...(!showOnboarding || !onboardingTouchedRef.current.allergens
-          ? { allergens: profile.allergens }
-          : {}),
-        expertiseLevel: profile.expertise_level,
-      }));
-    },
-    [showOnboarding]
-  );
-
-  function changeHealthConditions(healthConditions) {
-    onboardingTouchedRef.current.healthConditions = true;
-    updatePreferences({ healthConditions });
-  }
-
-  function changeAllergens(allergens) {
-    onboardingTouchedRef.current.allergens = true;
-    updatePreferences({ allergens });
-  }
-
-  const finishOnboarding = useCallback(() => {
-    try {
-      window.localStorage.setItem("labellens-onboarding-complete", "true");
-      setOnboardingStorageWarning("");
-    } catch {
-      setOnboardingStorageWarning(
-        "This browser could not save the onboarding status. You can continue, but onboarding may appear again next time."
-      );
-    }
-    setShowOnboarding(false);
-    setRequiresSignIn(false);
-    setActiveSection("analyzer");
+  const onPreferencesLoaded = useCallback((profile) => {
+    setPreferences(fromProfile(profile));
   }, []);
 
-  async function continueFromOnboarding() {
-    setPreferencesError("");
-    const hasSelections =
-      preferences.healthConditions.length > 0 || preferences.allergens.length > 0;
-    if (hasSelections && !authSession?.accessToken) {
-      setRequiresSignIn(true);
-      setIsAccountOpen(true);
-      return;
-    }
-    if (authSession?.accessToken) {
-      setIsSavingPreferences(true);
-      try {
-        const headers = { Authorization: `Bearer ${authSession.accessToken}` };
-        const currentProfile = await readProfileResponse(
-          await fetch(`${API_BASE_URL}/profile`, { headers }),
-          expireAuthSession
-        );
-        const healthConditions = onboardingTouchedRef.current.healthConditions
-          ? preferences.healthConditions
-          : currentProfile.health_conditions;
-        const allergens = onboardingTouchedRef.current.allergens
-          ? preferences.allergens
-          : currentProfile.allergens;
-        const savedProfile = await readProfileResponse(
-          await fetch(`${API_BASE_URL}/profile`, {
-            method: "PUT",
-            headers: {
-              ...headers,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify(
-              buildHealthProfileUpdate(currentProfile, healthConditions, allergens)
-            ),
-          }),
-          expireAuthSession
-        );
-        updatePreferences({
-          healthConditions: savedProfile.health_conditions,
-          allergens: savedProfile.allergens,
-          expertiseLevel: savedProfile.expertise_level,
-        });
-      } catch (error) {
-        setPreferencesError(
-          error instanceof TypeError
-            ? `Could not connect to the LabelLens API at ${API_BASE_URL}.`
-            : error.message
-        );
-        setIsSavingPreferences(false);
-        return;
-      }
-      setIsSavingPreferences(false);
-    }
-    finishOnboarding();
+  function changeScanPreferences(changes) {
+    setPreferenceNotice("");
+    updatePreferences(changes);
   }
 
   async function savePreferencesFromNavigation() {
@@ -232,17 +136,14 @@ export default function App({ slots }) {
             buildHealthProfileUpdate(
               currentProfile,
               preferences.healthConditions,
-              preferences.allergens
+              preferences.allergens,
+              preferences
             )
           ),
         }),
         expireAuthSession
       );
-      updatePreferences({
-        healthConditions: savedProfile.health_conditions,
-        allergens: savedProfile.allergens,
-        expertiseLevel: savedProfile.expertise_level,
-      });
+      updatePreferences(fromProfile(savedProfile));
       setPreferenceNotice(
         "Preferences saved successfully. Future label analyses will use these selections."
       );
@@ -262,7 +163,6 @@ export default function App({ slots }) {
   function navigate(section) {
     setPreferenceNotice("");
     setActiveSection(section);
-    setShowIngredientExplorer(false);
   }
 
   const accountPanel = (
@@ -277,7 +177,6 @@ export default function App({ slots }) {
       onOpenChange={setIsAccountOpen}
       onPreferencesChange={updatePreferences}
       onPreferencesLoaded={onPreferencesLoaded}
-      onboardingError={requiresSignIn ? preferencesError : ""}
     />
   );
 
@@ -285,8 +184,7 @@ export default function App({ slots }) {
     <div className="page">
       <LabelNavigation
         slots={slots}
-        active={showIngredientExplorer ? "ingredients" : activeSection}
-        onboarding={showOnboarding}
+        active={activeSection}
         onNavigate={navigate}
         account={accountPanel}
       />
@@ -294,21 +192,9 @@ export default function App({ slots }) {
         apiBaseUrl={API_BASE_URL}
         activeSection={activeSection}
         onNavigate={navigate}
-        showOnboarding={showOnboarding}
-        showIngredientExplorer={showIngredientExplorer}
-        onShowIngredientExplorerChange={setShowIngredientExplorer}
-        onboardingStorageWarning={onboardingStorageWarning}
         preferences={preferences}
-        onChangeHealthConditions={changeHealthConditions}
-        onChangeAllergens={changeAllergens}
-        onContinueOnboarding={continueFromOnboarding}
-        onSkipOnboarding={finishOnboarding}
+        onChangeScanPreferences={changeScanPreferences}
         onSavePreferencesFromNavigation={savePreferencesFromNavigation}
-        onExplanationLevelChange={(expertiseLevel) =>
-          updatePreferences({ expertiseLevel })
-        }
-        requiresSignIn={requiresSignIn}
-        preferencesError={preferencesError}
         isSavingPreferences={isSavingPreferences}
         preferenceNotice={preferenceNotice}
         preferenceNoticeKind={preferenceNoticeKind}

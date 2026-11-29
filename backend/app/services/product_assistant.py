@@ -624,6 +624,16 @@ def ask_product_question(
     explanation_level: str = "standard",
     user_id: int | None = None,
 ) -> dict:
+    intelligence = context.get("food_intelligence")
+    suitability = intelligence.get("personal_suitability") if isinstance(intelligence, dict) else None
+    legacy = context.get("personalized_suitability")
+    legacy_details = legacy.get("details") if isinstance(legacy, dict) else None
+    profile_factors = legacy_details.get("profile_factors") if isinstance(legacy_details, dict) else None
+    if (
+        isinstance(suitability, dict) and suitability.get("profile_configured")
+        or isinstance(profile_factors, dict) and any(profile_factors.values())
+    ):
+        return answer_product_question(question, context, explanation_level=explanation_level)
     (
         provider,
         api_key,

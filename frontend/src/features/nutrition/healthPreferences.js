@@ -62,10 +62,43 @@ export function togglePreference(currentValues, value) {
     : [...currentValues, value];
 }
 
-export function buildHealthProfileUpdate(profile, healthConditions, allergens) {
+export const SCAN_PREFERENCE_GROUPS = [
+  {
+    key: "healthConditions", title: "Health conditions",
+    options: [
+      { value: "Diabetes", label: "Diabetes" },
+      { value: "Hypertension", label: "High blood pressure" },
+      { value: "Heart disease", label: "Heart disease" },
+      { value: "Kidney disease", label: "Kidney disease" },
+      { value: "Celiac disease", label: "Celiac disease" },
+      { value: "PKU", label: "PKU" },
+    ],
+  },
+  { key: "allergens", title: "Food allergies", options: ALLERGEN_OPTIONS },
+  {
+    key: "dietaryPreferences", title: "Dietary preferences",
+    options: ["Vegetarian", "Vegan", "Gluten-free", "Dairy-free"].map((value) => ({ value, label: value })),
+  },
+  {
+    key: "nutritionGoals", title: "Nutrition goals",
+    options: [
+      { value: "lower_sugar", label: "Lower sugar" },
+      { value: "lower_sodium", label: "Lower sodium" },
+      { value: "lower_saturated_fat", label: "Lower saturated fat" },
+      { value: "lower_calories", label: "Lower calories" },
+      { value: "higher_protein", label: "Higher protein" },
+      { value: "higher_fiber", label: "Higher fibre" },
+    ],
+  },
+];
+
+export function buildHealthProfileUpdate(profile, healthConditions, allergens, scanPreferences) {
   const knownConditionValues = new Set(
     HEALTH_CONDITION_OPTIONS.map(({ value }) => value)
   );
+  if (scanPreferences) {
+    SCAN_PREFERENCE_GROUPS[0].options.forEach(({ value }) => knownConditionValues.add(value));
+  }
   const preservedConditions = (profile.health_conditions ?? []).filter(
     (value) => !knownConditionValues.has(value)
   );
@@ -76,9 +109,9 @@ export function buildHealthProfileUpdate(profile, healthConditions, allergens) {
     health_conditions: [...new Set([...healthConditions, ...preservedConditions])],
     allergens,
     custom_allergens: profile.custom_allergens ?? [],
-    dietary_preferences: profile.dietary_preferences ?? [],
+    dietary_preferences: scanPreferences?.dietaryPreferences ?? profile.dietary_preferences ?? [],
     ingredient_exclusions: profile.ingredient_exclusions ?? [],
-    nutrition_goals: profile.nutrition_goals ?? [],
+    nutrition_goals: scanPreferences?.nutritionGoals ?? profile.nutrition_goals ?? [],
     calorie_goal_kcal: profile.calorie_goal_kcal ?? null,
     protein_goal_g: profile.protein_goal_g ?? null,
   };

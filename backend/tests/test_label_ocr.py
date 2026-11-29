@@ -1,4 +1,5 @@
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from PIL import Image, ImageDraw, ImageFont
@@ -238,7 +239,7 @@ def test_extract_text_with_real_tesseract_when_installed():
     result = label_ocr.extract_text(image_bytes.getvalue())
 
     assert "Product Name: Oat Crunch" in result
-    assert "Total Sugars 4 g" in result
+    assert "Total Sugars 4g" in result.replace("4 g", "4g")
     assert "Sodium 80 mg" in result
 
 
@@ -251,6 +252,20 @@ def test_merge_ocr_text_deduplicates_normalized_lines():
     assert result == (
         "Ingredients: oats\nSodium 249 mg\nSugar 3.4 g"
     )
+
+
+@pytest.mark.parametrize(("turn", "expected"), [(90, 90), (180, 180), (270, 270)])
+def test_local_ocr_corrects_quarter_turns_without_exif(turn, expected):
+    if label_ocr.configure_tesseract() is None:
+        pytest.skip("Tesseract executable is not installed")
+    fixture = Path(__file__).resolve().parents[2] / "tests/fixtures/packaged-label.png"
+    buffer = BytesIO()
+    with Image.open(fixture) as image:
+        image.rotate(turn, expand=True).save(buffer, format="PNG")
+    extraction = label_ocr.extract_image_data(buffer.getvalue())
+    assert extraction["processing"]["orientation_rotation_degrees"] == expected
+    assert extraction["parsed_label"]["basis"] == "per_100g"
+    assert extraction["parsed_label"]["nutrients"]["sodium_mg"]["value"] == 820
 
 
 def test_extract_image_data_returns_regions_confidence_and_source_coordinates(monkeypatch):

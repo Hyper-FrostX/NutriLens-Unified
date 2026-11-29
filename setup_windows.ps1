@@ -1,6 +1,8 @@
 param(
     [ValidateSet('cpu', 'cuda')][string]$Torch = 'cpu',
-    [string]$Models = 'release/nutriai-inference-private.zip'
+    [string]$Models
 )
-& py -3.14 (Join-Path $PSScriptRoot 'runtime/setup.py') --torch $Torch --models $Models
+$setupArgs = @('--torch', $Torch)
+if ($Models) { $setupArgs += @('--models', $Models) }
+& py -3.14 (Join-Path $PSScriptRoot 'runtime/setup.py') @setupArgs
 exit $LASTEXITCODE

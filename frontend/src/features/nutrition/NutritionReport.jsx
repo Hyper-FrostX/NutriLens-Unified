@@ -1,4 +1,5 @@
 import Icon from "../../components/ui/Icon";
+import { SCAN_PREFERENCE_GROUPS } from "./healthPreferences.js";
 import {
   excessMetrics,
   getAllergenFindings,
@@ -55,7 +56,8 @@ function HealthScore({ score, needsBasis, needsServing }) {
                 : "Check the sugar, sodium and saturated fat values on the label."}
           </p>
         )}
-        <p className="small muted">Prototype nutrient-based score, not an official health rating.</p>
+        {value !== null && <p className="small">Higher scores reflect lower levels of the assessed nutrients relative to reference amounts.</p>}
+        <p className="small muted">Prototype nutrient-based score.</p>
       </div>
     </section>
   );
@@ -68,12 +70,13 @@ function NutritionOverview({ nutrition, basis }) {
       <dl className="label-metrics">
         {nutritionMetrics.map((metric) => {
           const amount = getLabelAmount(nutrition.additional_nutrients?.[metric.name]);
+          const icon = metric.color === "energy" ? "flame" : metric.color;
           return (
             <div className={"label-metric label-metric--" + metric.color} key={metric.name}>
-              <dt>{metric.label}</dt>
+              <dt><Icon className="label-metric__icon" name={icon} size={20} />{metric.label}</dt>
               <dd className="num">
                 {amount ? amount.value : <span aria-label="Not detected">—</span>}
-                <span className="label-metric__unit">{amount?.unit || metric.unit}</span>
+                {amount && <span className="label-metric__unit">{amount.unit || metric.unit}</span>}
               </dd>
             </div>
           );
@@ -83,7 +86,46 @@ function NutritionOverview({ nutrition, basis }) {
   );
 }
 
-function ExcessNutrients({ nutrition, basis }) {
+const profileLabels = new Map(SCAN_PREFERENCE_GROUPS.flatMap(({ options }) =>
+  options.map(({ value, label }) => [value, label])));
+
+function formatFinding(finding) {
+  const evidence = finding.evidence;
+  if (!Number.isFinite(evidence?.percentage_of_project_reference)) return finding.description;
+  return `${finding.title} ${evidence.value} ${evidence.unit} · ${evidence.percentage_of_project_reference}% of the project reference`;
+}
+
+function PersonalizedFindings({ findings = [] }) {
+  if (!findings.length) return null;
+  return (
+    <div className="label-personal-findings">
+      <h3 className="small">For your preferences</h3>
+      <ul className="label-result-rows">
+        {findings.map(({ factor, status, explanation, evidence }) => {
+          const name = factor.slice(factor.indexOf(":") + 1);
+          const details = Array.isArray(evidence)
+            ? evidence.map((item) => typeof item === "string" ? item :
+              `${item.detection_source === "may_contain_statement" ? "May contain" :
+                item.detection_source === "ingredient" ? "Ingredient" : "Declared"} — ${item.matched_text}`)
+            : evidence?.findings?.length ? evidence.findings.map(formatFinding)
+            : evidence?.reported ? [`${evidence.reported.value} ${evidence.reported.unit} · ${getNutritionBasis(evidence.reported.basis).label}`] : [];
+          return (
+            <li className="small label-check" key={factor}>
+              <strong>{profileLabels.get(name) ?? name} · {status === "potential_conflict" ? "Review label" :
+                status === "matches" ? "Label signal found" : "Assessment unavailable"}</strong>
+              {!evidence?.findings?.length && <p className="muted">{explanation}</p>}
+              {!!details.length && <ul className="label-answer-evidence muted">
+                {[...new Set(details)].map((detail) => <li key={detail}>{detail}</li>)}
+              </ul>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function ExcessNutrients({ nutrition, basis, personalized }) {
   const rows = new Map((nutrition.excess_nutrients ?? []).map((row) => [row.nutrient, row]));
   return (
     <ResultCard id="excess-nutrients-title" title="Excess Nutrient Detection" icon="alert" note={basis.label}>
@@ -95,19 +137,22 @@ function ExcessNutrients({ nutrition, basis }) {
           return (
             <li className="label-nutrient-row" key={metric.name}>
               <span className="strong">{metric.label}</span>
-              <span className="small muted num">{amount ? [amount.value, amount.unit].filter(Boolean).join(" ") : "—"}</span>
+              <span className="small muted num">{amount ? `${amount.value} ${amount.unit}`.trim() : "—"}</span>
               <span className={"label-status label-status--" + status.tone}>{status.label}</span>
             </li>
           );
         })}
       </ul>
+      <PersonalizedFindings findings={personalized} />
     </ResultCard>
   );
 }
 
-function Allergens({ allergens, missingFields }) {
+function Allergens({ allergens, missingFields, personalized }) {
   const { groups, incomplete } = getAllergenFindings(allergens, missingFields);
   const visible = groups.filter((group) => group.values.length);
+  const ingredientEvidence = [...new Set((allergens?.ingredient_matches ?? [])
+    .map(({ matched_text }) => matched_text).filter(Boolean))];
   return (
     <ResultCard id="allergens-title" title="Allergens" icon="shield">
       {visible.length ? (
@@ -121,25 +166,39 @@ function Allergens({ allergens, missingFields }) {
             </div>
           ))}
         </div>
-      ) : (
+      ) : !incomplete && (
         <p className="small muted">No allergens detected in the available label information.</p>
       )}
-      {incomplete && <p className="small muted">Some label information is missing, so these findings may be incomplete.</p>}
+      {ingredientEvidence.length > 0 && (
+        <details className="label-more">
+          <summary>Matched ingredient text</summary>
+          <ul className="label-answer-evidence small muted">
+            {ingredientEvidence.map((text) => <li key={text}>{text}</li>)}
+          </ul>
+        </details>
+      )}
+      {incomplete && <p className="small muted">{visible.length ? "Allergen assessment is incomplete."
+        : "Allergen assessment is unavailable from the readable label information."}</p>}
+      <PersonalizedFindings findings={personalized} />
     </ResultCard>
   );
 }
 
-function FlaggedIngredients({ ingredients, additives }) {
+function FlaggedIngredients({ ingredients, additives, personalized }) {
   const findings = getFlaggedIngredients(ingredients, additives);
+  const verifiedAdditives = (additives?.matched_additives ?? [])
+    .filter((item) => item.verification_status === "VERIFIED" && item.name &&
+      !findings.some(({ name }) => name.toLowerCase() === item.name.toLowerCase()));
   return (
     <ResultCard id="flagged-ingredients-title" title="Flagged Ingredients" icon="ingredients">
+      <PersonalizedFindings findings={personalized} />
       {findings.length ? (
         <ul className="label-result-rows">
           {findings.map(({ name, level, explanation, evidence }) => (
             <li className="label-finding stack stack--xs" key={name}>
               <div className="row row--between">
-                <h3 className="small">{name}</h3>
-                {level && <span className="label-status label-status--warn">{level}</span>}
+                <h3 className="small label-ingredient-name">{name}</h3>
+                {level && <span className={"label-status label-status--" + (/high/i.test(level) ? "danger" : "warn")}>{level}</span>}
               </div>
               {explanation && <p className="small muted">{explanation.split(/(?<=[.!?])\s+/)[0]}</p>}
               {evidence.length > 0 && (
@@ -164,6 +223,24 @@ function FlaggedIngredients({ ingredients, additives }) {
             : "An ingredient list is needed to check for concerns."}
         </p>
       )}
+      {verifiedAdditives.length > 0 && (
+        <details className="label-more">
+          <summary>Other detected additives</summary>
+          <ul className="label-result-rows">
+            {verifiedAdditives.map((item) => (
+              <li className="label-finding stack stack--xs" key={item.name}>
+                <h3 className="small label-ingredient-name">{item.name}</h3>
+                {item.concern_summary && <p className="small muted">{item.concern_summary}</p>}
+                {item.evidence_url?.startsWith("https://") && (
+                  <a className="small" href={item.evidence_url} target="_blank" rel="noreferrer">
+                    {item.evidence_source || "View source"}
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </ResultCard>
   );
 }
@@ -174,7 +251,7 @@ function HealthierAlternatives({ alternatives }) {
     <ResultCard id="healthier-alternatives-title" title="Healthier Alternatives" icon="sparkle">
       {products.length ? (
         <ul className="label-alternatives">
-          {products.map(({ name, brand, image, advantages, tradeoffs }, index) => {
+          {products.map(({ name, brand, image, advantages, tradeoffs, reason }, index) => {
             const best = advantages[0];
             return (
               <li className="label-finding stack stack--xs" key={name + index}>
@@ -183,6 +260,7 @@ function HealthierAlternatives({ alternatives }) {
                 {brand && <p className="small muted">{brand}</p>}
                 <p className="strong small label-advantage">{best.direction} {best.label.toLowerCase()}</p>
                 <p className="small muted num">{best.values} {best.basis}</p>
+                {reason && <p className="small muted">{reason}</p>}
                 {tradeoffs.length > 0 && (
                   <p className="small muted">Trade-off: {tradeoffs[0].direction.toLowerCase()} {tradeoffs[0].label.toLowerCase()} ({tradeoffs[0].values} {tradeoffs[0].basis}).</p>
                 )}
@@ -191,7 +269,7 @@ function HealthierAlternatives({ alternatives }) {
           })}
         </ul>
       ) : (
-        <p className="small muted">No comparable alternatives are available for this label yet.</p>
+        <p className="small muted label-empty">No comparable alternatives are available for this label yet.</p>
       )}
     </ResultCard>
   );
@@ -200,13 +278,21 @@ function HealthierAlternatives({ alternatives }) {
 export default function NutritionReport({ analysisResult, servingSize, resultSectionRef }) {
   const nutrition = analysisResult.nutrition_analysis ?? {};
   const basis = getNutritionBasis(nutrition.basis, servingSize);
+  const personalized = analysisResult.food_intelligence?.personal_suitability?.assessments ?? [];
+  const allergenChecks = personalized.filter(({ factor }) => /^(allergen:|condition:Celiac disease$)/.test(factor));
+  const nutrientChecks = personalized.filter(({ factor }) => /^(condition:|nutrition_goal:)/.test(factor) &&
+    factor !== "condition:PKU" && !allergenChecks.some((check) => check.factor === factor));
+  const ingredientChecks = personalized.filter(({ factor }) => !allergenChecks.concat(nutrientChecks)
+    .some((check) => check.factor === factor));
   return (
     <div className="stack label-report" ref={resultSectionRef} tabIndex={-1} aria-label="Label analysis results">
       <HealthScore score={nutrition.health_score} needsBasis={!nutrition.basis} needsServing={nutrition.basis === "per_serving" && !basis.serving} />
       <NutritionOverview nutrition={nutrition} basis={basis} />
-      <ExcessNutrients nutrition={nutrition} basis={basis} />
-      <Allergens allergens={analysisResult.allergen_analysis} missingFields={analysisResult.limitations?.missing_fields} />
-      <FlaggedIngredients ingredients={analysisResult.ingredient_analysis} additives={analysisResult.additive_analysis} />
+      <ExcessNutrients nutrition={nutrition} basis={basis} personalized={nutrientChecks} />
+      <Allergens allergens={analysisResult.allergen_analysis} missingFields={analysisResult.limitations?.missing_fields}
+        personalized={allergenChecks} />
+      <FlaggedIngredients ingredients={analysisResult.ingredient_analysis} additives={analysisResult.additive_analysis}
+        personalized={ingredientChecks} />
       <HealthierAlternatives alternatives={analysisResult.alternatives} />
     </div>
   );

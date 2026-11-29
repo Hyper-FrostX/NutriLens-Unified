@@ -6,6 +6,12 @@ import Spinner from "../../components/ui/Spinner";
 import { excessMetrics, getAllergenFindings, getHealthierAlternatives, getHealthScore, getLabelAmount, getNutritionBasis } from "./labelResults.js";
 import { requestProductAnswer } from "./productQuestionApi";
 
+const suggestions = [
+  "What allergens are listed?",
+  "What does the label say about added sugar?",
+  "Which ingredients were flagged?",
+];
+
 function AnswerEvidence({ intent, evidence }) {
   if (!evidence) return null;
   let rows = [];
@@ -68,6 +74,7 @@ export default function ProductQuestionAnswer({
 }) {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState(null);
+  const [submittedQuestion, setSubmittedQuestion] = useState("");
   const [error, setError] = useState("");
   const [isAsking, setIsAsking] = useState(false);
 
@@ -78,6 +85,7 @@ export default function ProductQuestionAnswer({
 
     setError("");
     setAnswer(null);
+    setSubmittedQuestion(trimmedQuestion);
     try {
       const responseData = await requestProductAnswer({
         apiBaseUrl,
@@ -91,26 +99,48 @@ export default function ProductQuestionAnswer({
         onLoadingChange: setIsAsking,
       });
       setAnswer(responseData);
+      setQuestion((current) => current.trim() === trimmedQuestion ? "" : current);
     } catch (requestError) {
       setError(requestError.message);
     }
   }
 
   return (
-    <section className="card card--pad-lg stack" aria-labelledby="product-qa-title">
+    <section className="card card--pad-lg stack label-chat" aria-labelledby="product-qa-title">
       <div className="card__head">
         <div>
-          <p className="eyebrow">Product Q&amp;A</p>
           <h3 id="product-qa-title">Ask about this product</h3>
         </div>
         <Icon name="sparkle" size={20} />
       </div>
 
       <p className="small muted">
-        When AI is enabled, the provider receives your question and report, including any profile assessment.
+        Personalized reports are answered locally. Other questions can share the question and report with a configured AI provider.
       </p>
 
+      <div className="stack stack--sm" aria-live="polite">
+        {submittedQuestion && <p className="label-chat-message label-chat-message--user small">{submittedQuestion}</p>}
+        {isAsking && <p className="label-chat-message label-chat-message--answer small"><Spinner /> Checking the label report…</p>}
+        {answer && (
+          <div className="label-chat-message label-chat-message--answer stack stack--xs">
+            <p className="small">
+              {typeof answer.answer === "string" ? answer.answer : "No answer is available for this question."}
+            </p>
+            <AnswerEvidence intent={answer.intent} evidence={answer.evidence} />
+            {answer.response_mode === "AI_GENERATED" && (
+              <p className="xsmall muted">AI-generated explanation. Check it against the label.</p>
+            )}
+          </div>
+        )}
+      </div>
+
       <form className="stack stack--sm" onSubmit={submitQuestion} aria-busy={isAsking}>
+        <div className="row label-chat-suggestions">
+          {suggestions.map((suggestion) => (
+            <Button key={suggestion} type="button" variant="outline" size="sm" disabled={isAsking}
+              onClick={() => setQuestion(suggestion)}>{suggestion}</Button>
+          ))}
+        </div>
         <label className="field" htmlFor="product-question">
           <span className="field__label">Your question</span>
           <textarea
@@ -139,24 +169,13 @@ export default function ProductQuestionAnswer({
             </>
           ) : (
             <>
-              <Icon name="sparkle" size={17} />
-              <span>Ask about this label</span>
+              <Icon name="send" size={17} />
+              <span>Send question</span>
             </>
           )}
         </Button>
       </form>
 
-      {answer && (
-        <div className="panel stack stack--xs" aria-live="polite">
-          <p className="small">
-            {typeof answer.answer === "string" ? answer.answer : "No answer is available for this question."}
-          </p>
-          <AnswerEvidence intent={answer.intent} evidence={answer.evidence} />
-          {answer.response_mode === "AI_GENERATED" && (
-            <p className="xsmall muted">AI-generated explanation. Check it against the label.</p>
-          )}
-        </div>
-      )}
     </section>
   );
 }

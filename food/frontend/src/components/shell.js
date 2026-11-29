@@ -1,8 +1,4 @@
-/* App shell: sidebar, top bar, bottom tab bar.
- *
- * One nav definition drives all three, so a destination can never appear in the
- * sidebar and go missing from the tab bar.
- */
+/* Shared header and drawer, plus the standalone Food Scan navigation. */
 
 import { el, svg, icon } from "../dom.js";
 import { navigate } from "../router.js";
@@ -38,13 +34,17 @@ export function sidebar(slots) {
 
   const node = el(
     "aside",
-    { class: "sidebar" },
+    { class: slots ? "sidebar unified-drawer" : "sidebar", id: slots ? "unified-drawer" : null },
     el(
       "a",
       { href: "/", class: "sidebar__brand", "aria-label": "LabelLens home" },
       logo(28),
       el("span", { text: "LabelLens" })
     ),
+    slots ? el("button", {
+      type: "button", class: "btn btn--ghost btn--icon drawer-close",
+      "aria-label": "Close navigation",
+    }, icon("x")) : null,
     nav,
     slots?.sidebar,
     foot
@@ -61,9 +61,75 @@ export function sidebar(slots) {
   paint();
   document.addEventListener("route:changed", paint);
   subscribe((keys) => {
-    if (keys.includes("user") || keys.includes("theme")) paint();
+    if (keys.includes("user")) paint();
+  });
+  watchTheme(() => {
+    const themeFocused = foot.firstElementChild === document.activeElement;
+    paint();
+    if (themeFocused) foot.firstElementChild.focus({ preventScroll: true });
   });
   return node;
+}
+
+export function bindDrawer(app, drawer, header, outlet) {
+  const toggle = header.querySelector(".drawer-toggle");
+  const close = drawer.querySelector(".drawer-close");
+  const desktop = matchMedia("(min-width: 1024px)");
+  const backdrop = el("div", { class: "drawer-backdrop", "aria-hidden": "true" });
+  drawer.before(backdrop);
+
+  function setOpen(open) {
+    const modal = open && !desktop.matches;
+    drawer.inert = !open;
+    header.inert = outlet.inert = modal;
+    app.querySelector(".skip-link").inert = modal;
+    if (modal) {
+      drawer.setAttribute("role", "dialog");
+      drawer.setAttribute("aria-modal", "true");
+    } else {
+      drawer.removeAttribute("role");
+      drawer.removeAttribute("aria-modal");
+    }
+    app.toggleAttribute("data-drawer-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+  }
+
+  function dismiss() {
+    setOpen(false);
+    toggle.focus({ preventScroll: true });
+  }
+
+  setOpen(false);
+  desktop.addEventListener("change", () => setOpen(app.hasAttribute("data-drawer-open")));
+  toggle.addEventListener("click", () => {
+    if (app.hasAttribute("data-drawer-open")) return dismiss();
+    setOpen(true);
+    close.focus({ preventScroll: true });
+  });
+  close.addEventListener("click", dismiss);
+  drawer.addEventListener("click", (event) => {
+    if (event.target.closest("a")) dismiss();
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (app.hasAttribute("data-drawer-open") && !drawer.contains(event.target) && !toggle.contains(event.target)) dismiss();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (!app.hasAttribute("data-drawer-open")) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dismiss();
+    }
+    if (event.key === "Tab" && !desktop.matches) {
+      const controls = [...drawer.querySelectorAll("a, button")].filter((control) => control.getClientRects().length);
+      const boundary = event.shiftKey ? controls[0] : controls.at(-1);
+      if (document.activeElement === boundary) {
+        event.preventDefault();
+        (event.shiftKey ? controls.at(-1) : controls[0]).focus();
+      }
+    }
+  });
+  drawer.setAttribute("aria-label", "Navigation");
+  return dismiss;
 }
 
 export function tabbar(slots) {
@@ -92,15 +158,22 @@ export function topbar(slots) {
   ) : null;
   if (slots) actions.append(foodActions, theme, slots.account);
 
+  const brand = el(
+    "a",
+    { href: "/", class: "topbar__brand", "aria-label": "LabelLens home" },
+    logo(26),
+    el("span", { text: "LabelLens" })
+  );
   const node = el(
     "header",
     { class: slots ? "topbar topbar--unified" : "topbar" },
-    el(
-      "a",
-      { href: "/", class: "topbar__brand", "aria-label": "LabelLens home" },
-      logo(26),
-      el("span", { text: "LabelLens" })
-    ),
+    slots ? el("div", { class: "unified-brand" },
+      el("button", {
+        type: "button", class: "btn btn--ghost btn--icon drawer-toggle",
+        "aria-label": "Toggle navigation", "aria-controls": "unified-drawer", "aria-expanded": "false",
+      }, icon("menu")),
+      brand
+    ) : brand,
     modules,
     title,
     el("div", { class: "topbar__spacer" }),
@@ -141,7 +214,12 @@ export function topbar(slots) {
   paint();
   document.addEventListener("route:changed", paint);
   subscribe((keys) => {
-    if (keys.includes("user") || keys.includes("theme") || keys.includes("health")) paint();
+    if (keys.includes("user") || keys.includes("health")) paint();
+  });
+  watchTheme(() => {
+    const themeFocused = actions.querySelector(".theme-toggle") === document.activeElement;
+    paint();
+    if (themeFocused) actions.querySelector(".theme-toggle")?.focus({ preventScroll: true });
   });
   return node;
 }
@@ -179,14 +257,18 @@ function themeToggle(iconOnly = false) {
   return el(
     "button",
     {
-      class: iconOnly ? "btn btn--ghost btn--icon" : "navlink",
+      class: iconOnly ? "btn btn--ghost btn--icon theme-toggle" : "navlink theme-toggle",
       "aria-label": `Switch to ${light ? "dark" : "light"} theme`,
       "data-tip": iconOnly ? `${light ? "Dark" : "Light"} theme` : null,
-      onclick: () => setTheme(light ? "dark" : "light"),
+      onclick: () => setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light"),
     },
     icon(light ? "moon" : "sun"),
     iconOnly ? null : el("span", { text: light ? "Dark theme" : "Light theme" })
   );
+}
+
+function watchTheme(update) {
+  new MutationObserver(update).observe(document.documentElement, { attributeFilter: ["data-theme"] });
 }
 
 function accountLink() {

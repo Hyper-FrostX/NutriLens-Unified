@@ -8,7 +8,7 @@
 
 import { el, mount } from "./dom.js";
 import { route, fallback, start } from "./router.js";
-import { a11yLayer, sidebar, tabbar, topbar } from "./components/shell.js";
+import { a11yLayer, sidebar, tabbar, topbar, bindDrawer } from "./components/shell.js";
 import { applyTheme, bootSession, ensureHealth, restoreMeal } from "./store.js";
 import { toastWarn } from "./toast.js";
 import { tooltips } from "./tooltip.js";
@@ -29,14 +29,16 @@ export function startFoodApp({ mountLabel } = {}) {
   const slots = mountLabel ? {
     account: el("div", { id: "label-account", "data-label-ui": "" }),
     sidebar: el("nav", { class: "sidebar__nav label-nav", "aria-label": "Label Scanning", "data-label-ui": "" }),
-    mobile: el("nav", { class: "tabbar label-mobile", "aria-label": "Label Scanning", "data-label-ui": "" }),
   } : null;
 
   if (slots) {
     app.dataset.module = "food";
     outlet.append(food, label);
   }
-  mount(app, ...a11yLayer(), sidebar(slots), topbar(slots), outlet, tabbar(slots), slots?.mobile);
+  const navigation = sidebar(slots);
+  const header = topbar(slots);
+  mount(app, ...a11yLayer(), navigation, header, outlet, slots ? null : tabbar());
+  if (slots) slots.closeDrawer = bindDrawer(app, navigation, header, outlet);
 
   let labelMounted = false;
   function setModule(name) {

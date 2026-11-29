@@ -3,6 +3,26 @@ import pytest
 from app.services.label_parser import parse_label_text
 
 
+@pytest.mark.parametrize(("header", "total", "sodium"), [
+    ("Per 100 g | Per serving | % RDA per serving", "12.5 3.1 12.5%", "820 205 10%"),
+    ("Per serving | Per 100 g | % RDA", "3.1 12.5 12.5%", "205 820 10%"),
+])
+def test_parse_explicit_table_columns_preserves_basis_units_and_decimal_percentages(header, total, sodium):
+    result = parse_label_text(
+        f"{header}\n"
+        f"Total Sugars (g) {total}\n"
+        f"Sodium (mg) {sodium}\n"
+        "Added Sugars (g) 4.2 12.5%\n"
+        "Saturated Fat (g) 4.2 1.2 mg 6.0%\n"
+    )
+    assert result["basis"] == "per_100g"
+    assert result["nutrients"]["sugar_g"]["value"] == 12.5
+    assert result["nutrients"]["sodium_mg"]["value"] == 820
+    assert result["nutrients"]["added_sugar_g"]["value"] is None
+    if header.startswith("Per serving"):
+        assert result["nutrients"]["saturated_fat_g"]["value"] is None
+
+
 def test_parser_extracts_explicit_label_fields_and_nested_ingredients():
     text = "\n".join(
         [

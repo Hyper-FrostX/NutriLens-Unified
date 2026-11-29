@@ -57,6 +57,7 @@ export function buildProductAnalysisPayload({
   extractionMetadata = null,
   symbolReview = null,
   productCategory = null,
+  scanPreferences = null,
 }) {
   const payload = {
     product_name: productName.trim() || null,
@@ -82,6 +83,14 @@ export function buildProductAnalysisPayload({
     recommendation_goal: recommendationGoal,
     save_to_history: Boolean(saveToHistory),
   };
+  if (scanPreferences) {
+    payload.scan_preferences = {
+      health_conditions: scanPreferences.healthConditions ?? [],
+      allergens: scanPreferences.allergens ?? [],
+      dietary_preferences: scanPreferences.dietaryPreferences ?? [],
+      nutrition_goals: scanPreferences.nutritionGoals ?? [],
+    };
+  }
 
   for (const field of nutrientFields) {
     const rawValue = nutrients?.[field.name]?.trim?.() ?? "";

@@ -1,5 +1,7 @@
 import re
 
+from app.services.ingredient_allergen_aliases import ALLERGEN_ALIASES
+
 _UNIT_PATTERNS = {
     "g": r"g|grams?",
     "mg": r"mg|milligrams?",
@@ -50,10 +52,10 @@ _UNIT_NORMALIZATION = {
     "kilojoules": "kJ",
 }
 _NUMERIC_TOKEN = re.compile(
-    r"(?<![\w<>=,])(?P<value>"
+    r"(?<![\w<>=,.])(?P<value>"
     r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
     r"(?:[ \t]*(?P<unit>kilocalories?|kcal|kilojoules?|kj|"
-    r"milligrams?|mg|grams?|g))?(?![\d,])(?![ \t]*%)",
+    r"milligrams?|mg|grams?|g))?(?![\w,]|\.\d)(?![ \t]*%)",
     re.IGNORECASE,
 )
 
@@ -76,9 +78,10 @@ _NUTRIENT_DEFINITIONS = {
 }
 _NUTRIENT_PATTERNS = {
     field: re.compile(
-        rf"^[ \t]*(?P<label>{label})(?=[ \t]*(?:\(|[:\-]|\d|$))"
+        rf"^[ \t]*[-–•]?[ \t]*(?P<label>{label})(?=[ \t]*(?:\(|[:\-]|\d|$))"
         rf"(?:[ \t]*\([ \t]*(?P<label_unit>{_UNIT_PATTERNS[unit]})"
-        rf"[ \t]*\))?[ \t]*[:\-]?[ \t]*(?P<rest>.*)$",
+        rf"[ \t]*\))?(?:[ \t]*\(not[ \t]+more[ \t]+than\))?"
+        rf"[ \t]*[:\-]?[ \t]*(?P<rest>.*)$",
         re.IGNORECASE,
     )
     for field, (label, unit) in _NUTRIENT_DEFINITIONS.items()
@@ -93,7 +96,7 @@ _BASIS_PATTERNS = {
     "per_100ml": re.compile(r"\bper[ \t]*100[ \t]*ml\b", re.IGNORECASE),
 }
 _SERVING_SIZE = re.compile(
-    rf"^[ \t]*serving[ \t]+size"
+    rf"^[ \t]*(?:serv(?:ing|e)[ \t]+size|(?:if[ \t]*a[ \t]*)?(?:1[ \t]+)?serve[ \t]*(?:is|=))"
     rf"(?:[ \t]*\([ \t]*(?P<label_unit>kg|{_UNIT_PATTERNS['g']}|"
     rf"{_UNIT_PATTERNS['mg']}|ml|millilit(?:er|re)s?|"
     rf"l|lit(?:er|re)s?|oz|ounces?|fl\.?\s*oz|"
@@ -123,7 +126,7 @@ _INGREDIENTS = re.compile(
 _INGREDIENT_STOP = re.compile(
     r"^[ \t]*(?:contains|may[ \t]+contain|allergen(?:s)?"
     r"(?:[ \t]+(?:information|advice|declaration))?|"
-    r"nutrition[ \t]+facts|warning|storage|"
+    r"nutrition(?:al)?[ \t]+(?:facts|information)|warning|storage|"
     r"fssai\b|fssai[ \t]+lic|"
     r"per[ \t]*100[ \t]*(?:g|ml)|"
     r"(?:(?:total|added|saturated|trans)[ \t]+)?"
@@ -134,9 +137,10 @@ _INGREDIENT_STOP = re.compile(
     re.IGNORECASE,
 )
 _CONTAINS_DECLARATION = re.compile(
-    r"^[ \t]*(?:contains(?:[ \t]+allergens?)?|"
-    r"allergens?(?:[ \t]+(?:information|advice|declaration))?)"
-    r"[ \t]*[:\-][ \t]*(?P<value>.*)$",
+    r"^[ \t]*(?:(?P<bare>contains[ \t]+)(?![:\-])|"
+    r"(?:contains(?:[ \t]+allergens?)?|allergens?(?:[ \t]+(?:information|advice|declaration|note))?)"
+    r"[ \t]*[:\-][ \t]*)"
+    r"(?P<value>.*)$",
     re.IGNORECASE,
 )
 _MAY_CONTAIN_DECLARATION = re.compile(
@@ -160,7 +164,15 @@ _FSSAI_CANDIDATE = re.compile(
     r"(?<!\d)(?:[0-9OQILSBGZ](?:[ \t\-/]*[0-9OQILSBGZ]){13})(?!\d)",
     re.IGNORECASE,
 )
+_FSSAI_LOGO_TEXT = re.compile(r"^\s*(?:fssa[i1t]|sssai)\s*\W*$", re.I)
+_LICENSE_LINE = re.compile(r"^\s*lic(?:en[cs]e)?\.?\s*(?:no\.?|number)\s*[:#-]?\s*", re.I)
 _INLINE_MAY_CONTAIN = re.compile(r"\bmay[ \t]+contain\b", re.IGNORECASE)
+_DECLARED_ALIAS = re.compile(
+    r"\b(?:" + "|".join(map(re.escape, {
+        alias for aliases in ALLERGEN_ALIASES.values() for alias in aliases
+    } | {"nut", "nuts"})) + r")\b",
+    re.IGNORECASE,
+)
 
 
 def _field(
@@ -201,7 +213,7 @@ def _extract_serving_size(lines: list[str]) -> tuple[str | None, str | None, str
         (line, match)
         for line in lines
         if (match := _SERVING_SIZE.match(line)) is not None
-        and (match.group("size").strip() or match.group("label_unit"))
+        and re.search(r"\d", match.group("size"))
     ]
     if len(matches) != 1:
         source_text = "\n".join(line for line, _ in matches) or None
@@ -222,7 +234,10 @@ def _extract_basis(text: str) -> tuple[str | None, str | None]:
         basis: [
             line
             for line in text.splitlines()
-            if pattern.search(line)
+            if pattern.search(line) and not re.search(
+                r"(?:\b(?:rda|daily allowance|daily value|reference intake)\b|%)[^\n]*\bper\s+serv",
+                line, re.I,
+            )
         ]
         for basis, pattern in _BASIS_PATTERNS.items()
     }
@@ -256,7 +271,25 @@ def _numeric_candidates(
     return candidates
 
 
-def _parse_nutrient(field: str, text: str) -> dict:
+def _table_header(lines: list[str]) -> tuple[str, int, int, int] | None:
+    """Use explicitly labeled columns on a shared header, in printed order."""
+    for row, line in enumerate(lines):
+        columns = sorted(
+            (match.start(), match.end(), basis)
+            for basis, pattern in _BASIS_PATTERNS.items()
+            for match in pattern.finditer(line)
+            if not re.search(r"(?:%\s*(?:of\s*)?(?:rda|dv|ri)?|\brda)\s*$", line[:match.start()], re.I)
+        )
+        bases = [basis for _, _, basis in columns]
+        per_100 = [basis for basis in bases if basis != "per_serving"]
+        if len(bases) == 2 and len(per_100) == 1 and "per_serving" in bases:
+            if not re.fullmatch(r"[\s|/]*", line[columns[0][1]:columns[1][0]]):
+                continue
+            return per_100[0], bases.index(per_100[0]), len(bases), row
+    return None
+
+
+def _parse_nutrient(field: str, text: str, table: tuple[str, int, int, int] | None = None) -> dict:
     pattern = _NUTRIENT_PATTERNS[field]
     expected_unit = _NUTRIENT_DEFINITIONS[field][1]
     lines = text.splitlines()
@@ -266,6 +299,8 @@ def _parse_nutrient(field: str, text: str) -> dict:
     ambiguous_value = False
 
     for index, line in enumerate(lines):
+        if table and index <= table[3]:
+            continue
         match = pattern.match(line)
         if match is None:
             continue
@@ -288,12 +323,21 @@ def _parse_nutrient(field: str, text: str) -> dict:
             observed_units.append(normalized_label_unit)
         if implied_unit:
             observed_units.append(implied_unit)
-        values = _numeric_candidates(
-            rest,
-            label_unit,
-            expected_unit,
-            implied_unit,
-        )
+        if table:
+            # Keep the column positions before checking units. A missing or
+            # merged cell cannot shift a per-serving value into the per-100 column.
+            cells = list(_NUMERIC_TOKEN.finditer(rest))
+            values = []
+            if len(cells) == table[2]:
+                cell = cells[table[1]]
+                unit = _normalize_unit(cell.group("unit")) or normalized_label_unit or implied_unit
+                if unit == expected_unit:
+                    values = [float(cell.group("value").replace(",", ""))]
+        else:
+            values = _numeric_candidates(rest, label_unit, expected_unit, implied_unit)
+            if field not in {"energy_kcal", "energy_kj"} and len(list(_NUMERIC_TOKEN.finditer(rest))) > 1:
+                values = []
+                ambiguous_value = True
         if values:
             source_lines.append(source_text)
             if len(values) == 1:
@@ -433,6 +477,8 @@ def _extract_allergen_declarations(
         contains_match = _CONTAINS_DECLARATION.match(line)
         if not contains_match:
             continue
+        if contains_match.group("bare") and not _DECLARED_ALIAS.search(contains_match.group("value")):
+            continue
 
         value = re.sub(
             r"^[ \t]*contains\b[ \t]*:?[ \t]*",
@@ -516,19 +562,20 @@ def _extract_fssai_license(lines: list[str]) -> dict:
             matches.append((source_text, number))
             continue
 
-        if "fssai" in line.casefold():
+        if "fssai" in line.casefold() or _FSSAI_LOGO_TEXT.fullmatch(line):
             candidate = _FSSAI_CANDIDATE.search(line)
             if candidate is not None:
                 number = _normalize_fssai_number(candidate.group(0))
                 if number is not None:
                     matches.append((line, number))
                     continue
-            if index + 1 < len(lines):
-                candidate = _FSSAI_CANDIDATE.search(lines[index + 1])
+            following = next((entry for entry in lines[index + 1:index + 3] if entry.strip()), "")
+            if following and ("fssai" in line.casefold() or _LICENSE_LINE.match(following)):
+                candidate = _FSSAI_CANDIDATE.search(following)
                 if candidate is not None:
                     number = _normalize_fssai_number(candidate.group(0))
                     if number is not None:
-                        matches.append((f"{line}\n{lines[index + 1]}", number))
+                        matches.append((f"{line}\n{following}", number))
 
     if len(matches) != 1 or matches[0][1] is None:
         return _field(
@@ -552,6 +599,9 @@ def parse_label_text(ocr_text: str) -> dict:
         _extract_serving_size(lines)
     )
     basis, basis_source = _extract_basis(ocr_text)
+    table = _table_header(lines)
+    if table:
+        basis, basis_source = table[0], lines[table[3]]
     ingredients_text, ingredients_source = _extract_ingredients(lines)
     ingredients = (
         _split_ingredients(ingredients_text)
@@ -562,9 +612,13 @@ def parse_label_text(ocr_text: str) -> dict:
     fssai_license_number = _extract_fssai_license(lines)
 
     nutrients = {
-        field: _parse_nutrient(field, ocr_text)
+        field: _parse_nutrient(field, ocr_text, table)
         for field in _NUTRIENT_DEFINITIONS
     }
+    if basis == "per_100g":
+        for item in nutrients.values():
+            if item["unit"] == "g" and item["value"] is not None and item["value"] > 100:
+                item["value"] = None
     extracted_fields = {
         "product_name": _field(product_name, source_text=product_source),
         "basis": _field(basis, source_text=basis_source),

@@ -1,10 +1,12 @@
 """Build the private lightweight source archive and record package checksums."""
 
+import argparse
 import hashlib
 import json
 import shutil
 import subprocess
 import zipfile
+from pathlib import Path
 
 from common import ROOT
 
@@ -19,19 +21,45 @@ def digest(path):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-inventory", type=Path,
+                        help="Prior source archive to use from an exported workspace.")
+    parser.add_argument("--include", action="append", default=[],
+                        help="New source file to add to a prior archive inventory.")
+    args = parser.parse_args()
     RELEASE.mkdir(exist_ok=True)
-    names = subprocess.check_output(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT
-    ).decode("utf-8").split("\0")
-    source_files = sorted({name for name in names if name and (ROOT / name).is_file()})
-    with zipfile.ZipFile(RELEASE / SOURCE_NAME, "w", zipfile.ZIP_DEFLATED) as package:
+    if args.source_inventory:
+        with zipfile.ZipFile(args.source_inventory) as prior:
+            names = prior.namelist()
+    else:
+        names = subprocess.check_output(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT
+        ).decode("utf-8").split("\0")
+    for name in [*names, *args.include]:
+        if name and not (ROOT / name).resolve().is_relative_to(ROOT.resolve()):
+            raise ValueError(f"Source path is outside the workspace: {name}")
+    for name in args.include:
+        if not (ROOT / name).is_file():
+            raise ValueError(f"Included source file does not exist: {name}")
+    names.extend(args.include)
+    source_files = sorted({
+        name for name in names if name and (ROOT / name).is_file()
+        and not (ROOT / name).resolve().is_relative_to(RELEASE.resolve())
+    })
+    temporary = RELEASE / (SOURCE_NAME + ".tmp")
+    with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as package:
         for name in source_files:
             package.write(ROOT / name, name)
+    with zipfile.ZipFile(temporary) as archive:
+        if archive.testzip():
+            raise ValueError("Source archive failed its ZIP integrity check.")
+    temporary.replace(RELEASE / SOURCE_NAME)
     for source, target in (
         ("food/deployment/models.json", "models.json"),
         ("README.md", "INSTALL.md"),
         ("docs/REVIEW.md", "REVIEW.md"),
         ("docs/VERIFICATION.md", "VERIFICATION.md"),
+        ("docs/LABEL-OCR-ACCURACY.md", "LABEL-OCR-ACCURACY.md"),
         ("docs/LICENSE-NOTICES.md", "LICENSE-NOTICES.md"),
         ("food/deployment/LICENSE-NOTICES.md", "NUTRIAI-LICENSE-NOTICES.md"),
     ):

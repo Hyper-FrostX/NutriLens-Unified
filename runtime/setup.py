@@ -7,7 +7,15 @@ import shutil
 import subprocess
 import sys
 
-from common import FOOD, FRONTEND, LABEL, ROOT, local_caches, project_path, python_executable
+from common import (
+    FOOD,
+    FRONTEND,
+    LABEL,
+    ROOT,
+    local_caches,
+    project_path,
+    python_executable,
+)
 
 
 def run(args, *, env, cwd=ROOT):
@@ -25,7 +33,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--torch", choices=("cpu", "cuda"), default="cpu",
                         help="Windows wheel variant. macOS wheels support CPU and eligible MPS devices.")
-    parser.add_argument("--models", default="release/nutriai-inference-private.zip")
+    parser.add_argument("--models", help="Use an alternate local copy of the matching inference archive.")
     args = parser.parse_args()
     if sys.version_info[:2] != (3, 14):
         parser.error("Use Python 3.14.")
@@ -39,9 +47,9 @@ def main():
 
     env = local_caches(ROOT / ".work" / "downloads")
     food_dir = FOOD / "backend"
-    model_archive = project_path(args.models)
     verify = [sys.executable, food_dir / "tools/verify_model_integrity.py"]
-    run([*verify, "--install", model_archive] if model_archive.is_file() else verify, env=env)
+    model_args = ["--install", project_path(args.models)] if args.models else ["--install-bundled"]
+    run([*verify, *model_args], env=env)
     label_python = ensure_env("label", env)
     food_python = ensure_env("food", env)
     run([label_python, "-m", "pip", "install", "-r", LABEL / "requirements.txt"], env=env)

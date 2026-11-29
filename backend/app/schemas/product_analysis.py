@@ -5,6 +5,12 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.personalized_analysis import PersonalizedAnalysisInput
+from app.schemas.profile import (
+    AllergenChoice,
+    DietaryPreference,
+    HealthConditionChoice,
+    NutritionGoal,
+)
 
 
 class AdditionalNutrientInput(BaseModel):
@@ -17,6 +23,13 @@ class AdditionalNutrientInput(BaseModel):
         if value is not None and not math.isfinite(value):
             raise ValueError("Additional nutrient values must be finite.")
         return value
+
+
+class ScanPreferences(BaseModel):
+    health_conditions: list[HealthConditionChoice] = Field(default_factory=list, max_length=15)
+    allergens: list[AllergenChoice] = Field(default_factory=list, max_length=10)
+    dietary_preferences: list[DietaryPreference] = Field(default_factory=list, max_length=4)
+    nutrition_goals: list[NutritionGoal] = Field(default_factory=list, max_length=6)
 
 
 class ProductAnalysisInput(PersonalizedAnalysisInput):
@@ -43,6 +56,7 @@ class ProductAnalysisInput(PersonalizedAnalysisInput):
         "lower_calories",
     ] = "balanced"
     save_to_history: bool = False
+    scan_preferences: ScanPreferences | None = None
     additional_nutrients: dict[str, AdditionalNutrientInput] = Field(
         default_factory=dict,
         max_length=50,

@@ -151,14 +151,24 @@ def _collect_allergen_findings(
     return findings
 
 
-def _profile_factors(user: User) -> tuple[list[str], list[str]]:
+def profile_factors(user: User | None, scan_preferences=None) -> tuple[list[str], list[str]]:
+    if scan_preferences is not None:
+        custom = [
+            selection.custom_allergen_name
+            for selection in getattr(user, "allergen_selections", [])
+            if selection.allergen is None and selection.custom_allergen_name
+        ]
+        return (
+            list(dict.fromkeys(choice.value for choice in scan_preferences.health_conditions)),
+            list(dict.fromkeys([*(choice.value for choice in scan_preferences.allergens), *custom])),
+        )
     conditions = [
         selection.condition.name
-        for selection in user.health_condition_selections
+        for selection in getattr(user, "health_condition_selections", [])
         if selection.condition is not None
     ]
     allergens = []
-    for selection in user.allergen_selections:
+    for selection in getattr(user, "allergen_selections", []):
         if selection.allergen is not None:
             allergens.append(selection.allergen.name)
         elif selection.custom_allergen_name:
@@ -381,13 +391,14 @@ def _condition_assessments(
 
 
 def analyze_personalized_label(
-    user: User,
+    user: User | None,
     data,
     *,
     knowledge_records: list[dict] | None = None,
+    scan_preferences=None,
 ) -> dict:
     general_analysis = analyze_label(data, knowledge_records=knowledge_records)
-    conditions, allergens = _profile_factors(user)
+    conditions, allergens = profile_factors(user, scan_preferences)
 
     ingredient_items = getattr(data, "ingredients", None)
     ingredients_text = data.ingredients_text

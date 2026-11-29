@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import LabelReviewForm from "./LabelReviewForm";
 import LabelUploadForm from "./LabelUploadForm";
 import NutritionReport from "./NutritionReport";
+import ScanPreferences from "./ScanPreferences";
+import { openCamera, rotatePhoto } from "../../../../food/frontend/src/camera.js";
 import ProductQuestionAnswer from "./ProductQuestionAnswer";
 import { buildProductQuestionContext } from "./productQuestionContext";
 import { revokeInactiveImagePreviewUrls } from "../../components/imagePreviewUrls.js";
@@ -85,30 +87,17 @@ function PackagingChecks({ report }) {
   );
 }
 
-function ProfileChecks({ report }) {
-  if (!report?.profile_configured || !report.assessments?.length) return null;
-  const labels = { matches: "Matches your profile", potential_conflict: "Potential conflict", unknown: "Needs review" };
-  return (
-    <details className="label-more">
-      <summary>Checks for your profile</summary>
-      <ul className="label-result-rows">
-        {report.assessments.map(({ factor, status, explanation }) => (
-          <li key={factor} className="label-check small">
-            <strong>{labels[status] ?? "Needs review"}</strong>
-            <p className="muted">{explanation}</p>
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
 export default function NutritionWorkspace({
   apiBaseUrl = DEFAULT_API_BASE_URL,
   accessToken = "",
   onAuthExpired = () => {},
   explanationLevel = "beginner",
-  onShowIngredients = () => {},
+  preferences = {},
+  onChangeScanPreferences,
+  onSavePreferences,
+  preferenceNotice,
+  preferenceNoticeKind,
+  isSavingPreferences,
 }) {
   const [selectedImage, setSelectedImage] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
@@ -117,13 +106,20 @@ export default function NutritionWorkspace({
   const [error, setError] = useState("");
   const [editorError, setEditorError] = useState("");
   const [isBusy, setIsBusy] = useState(false);
+  const [scanPhase, setScanPhase] = useState("");
   const [isEditing, setIsEditing] = useState(false);
+  const [manualRotation, setManualRotation] = useState(0);
+  const [detectedRotation, setDetectedRotation] = useState(0);
   const fileInputRef = useRef(null);
+  const closeCamera = useRef(null);
   const resultSectionRef = useRef(null);
   const imagePreviewUrlsRef = useRef(new Set());
   const activeRequest = useRef(null);
   const reportRevision = useRef(0);
   const currentReport = report && (!report.owner || report.owner === accessToken) ? report : null;
+  const hasPreferences = ["healthConditions", "allergens", "dietaryPreferences", "nutritionGoals"]
+    .some((key) => preferences[key]?.length);
+  const rotation = (manualRotation + detectedRotation) % 360;
 
   useEffect(() => {
     revokeInactiveImagePreviewUrls(imagePreviewUrlsRef.current, previewUrl, (url) => URL.revokeObjectURL(url));
@@ -132,6 +128,7 @@ export default function NutritionWorkspace({
   useEffect(() => {
     const ownedUrls = imagePreviewUrlsRef.current;
     return () => {
+      closeCamera.current?.();
       activeRequest.current?.abort();
       revokeInactiveImagePreviewUrls(ownedUrls, null, (url) => URL.revokeObjectURL(url));
     };
@@ -151,6 +148,8 @@ export default function NutritionWorkspace({
     setReport(null);
     setSelectedImage(null);
     setPreviewUrl("");
+    setManualRotation(0);
+    setDetectedRotation(0);
     if (!file) return;
     if (!isAcceptedImage(file)) {
       setError("Choose a JPEG, PNG or WebP photo.");
@@ -170,8 +169,9 @@ export default function NutritionWorkspace({
     const payload = buildProductAnalysisPayload({
       ...values,
       explanationLevel,
-      labelText: source?.ocr_text ?? "",
+      labelText: source?.ocr_text?.slice(0, 20000) ?? "",
       extractionMetadata: metadata(source),
+      scanPreferences: hasPreferences || preferences.profileLoaded ? preferences : null,
       labelCorrections: confirmed ? buildLabelCorrections(values) : {},
       correctionsConfirmed: confirmed && Boolean(source),
     });
@@ -196,7 +196,7 @@ export default function NutritionWorkspace({
     }
     const result = normalizeProductAnalysisResponse(data);
     return {
-      result, values, owner: accessToken, revision: ++reportRevision.current,
+      result, values, confirmed, owner: accessToken, revision: ++reportRevision.current,
       context: buildProductQuestionContext(payload, result),
     };
   }
@@ -225,13 +225,22 @@ export default function NutritionWorkspace({
     event.preventDefault();
     if (!selectedImage) return;
     void runRequest(async (signal) => {
+      setScanPhase("Reading the nutrition and ingredients on your label…");
       const body = new FormData();
-      body.append("file", selectedImage);
+      const image = manualRotation ? await rotatePhoto(selectedImage, manualRotation) : selectedImage;
+      body.append("file", image);
       const data = await readResponse(await fetch(apiBaseUrl + "/extract/label", {
         method: "POST", signal, body,
       }), "Label extraction");
       setExtraction(data);
-      setReport(await analyze(prepareReviewData(data), data, false, signal));
+      setDetectedRotation(data.processing?.orientation_rotation_degrees ?? 0);
+      if (data.scan_outcome === "insufficient") return;
+      setScanPhase("Preparing your nutrition report…");
+      const values = prepareReviewData(data);
+      setReport(await analyze({
+        ...values,
+        ingredientsText: data.ingredients === null ? "" : values.ingredientsText,
+      }, data, false, signal));
     }, setError);
   }
 
@@ -248,14 +257,28 @@ export default function NutritionWorkspace({
     setIsEditing(true);
   }
 
+  function showCamera() {
+    closeCamera.current = openCamera({
+      label: true,
+      onPhoto: selectImage,
+      onUpload: () => fileInputRef.current?.click(),
+    });
+  }
+
   return (
-    <div className="label-consumer stack stack--lg">
+    <div className={"label-consumer stack stack--lg" + (currentReport ? " label-consumer--report" : "")}>
       {currentReport ? (
         <>
           <header className="label-result-header">
-            {previewUrl && <img src={previewUrl} alt="Scanned package label" />}
-            <div className="stack stack--xs">
+            {previewUrl && <div className="label-result-thumbnail">
+              <img src={previewUrl} alt="Scanned package label" style={{ rotate: rotation + "deg" }} />
+            </div>}
+            <div className="stack stack--xs label-result-title">
               <h1>{currentReport.result.product_overview?.name || "Label results"}</h1>
+              {extraction?.scan_outcome === "partial" && !currentReport.confirmed &&
+                <p className="small muted">Partial scan. Some label information is unavailable. Review or edit the detected values.</p>}
+              {extraction?.processing?.multiple_table_regions && !currentReport.confirmed &&
+                <p className="small muted">Multiple panels were detected. Upload one package panel for a fuller assessment.</p>}
             </div>
             <div className="label-result-actions">
               <Button variant="outline" size="sm" onClick={openEditor}>
@@ -268,7 +291,6 @@ export default function NutritionWorkspace({
           <NutritionReport analysisResult={currentReport.result} servingSize={currentReport.values.servingSize}
             resultSectionRef={resultSectionRef} />
           <div className="stack stack--xs">
-            <ProfileChecks report={currentReport.result.food_intelligence?.personal_suitability} />
             <PackagingChecks report={currentReport.result.compliance_report} />
             <details className="label-more" key={currentReport.revision}>
               <summary>Ask about this label</summary>
@@ -280,22 +302,22 @@ export default function NutritionWorkspace({
       ) : (
         <>
           <header className="label-upload-header stack stack--xs">
+            <span className="label-upload-mark"><Icon name="scan" size={27} /></span>
             <h1>Scan a food label</h1>
-            <p className="muted">See the nutrition, allergens and ingredients on a package.</p>
-            <div>
-              <Button variant="ghost" size="sm" onClick={onShowIngredients}>
-                <Icon name="ingredients" size={16} />
-                Explore ingredients
-              </Button>
-            </div>
+            <p className="muted">Understand the nutrition, allergens and ingredients on a food package.</p>
           </header>
+          <ScanPreferences preferences={preferences} onChange={onChangeScanPreferences}
+            onSave={onSavePreferences} signedIn={Boolean(accessToken)} saving={isSavingPreferences}
+            notice={preferenceNotice} noticeKind={preferenceNoticeKind} busy={isBusy} />
           <LabelUploadForm fileInputRef={fileInputRef} selectedImage={selectedImage} previewUrl={previewUrl}
-            uploadError={error} isUploading={isBusy && !isEditing} onSelectImage={selectImage}
-            onSubmit={extractLabel} onManualEntry={openEditor} />
+            uploadError={error} isUploading={isBusy && !isEditing} scanPhase={scanPhase} onSelectImage={selectImage}
+            onSubmit={extractLabel} onManualEntry={openEditor} onCamera={showCamera}
+            onRotate={() => { setManualRotation((rotation + 90) % 360); setDetectedRotation(0); }}
+            rotation={rotation} insufficient={extraction?.scan_outcome === "insufficient"} hasPreferences={hasPreferences} />
         </>
       )}
       {isEditing && (
-        <LabelReviewForm values={currentReport?.values ?? prepareReviewData(extraction ?? {})}
+        <LabelReviewForm values={currentReport?.confirmed ? currentReport.values : prepareReviewData(extraction ?? {})}
           isSaving={isBusy} error={editorError} onSave={saveCorrections} onClose={() => setIsEditing(false)} />
       )}
     </div>

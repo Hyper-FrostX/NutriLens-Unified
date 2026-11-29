@@ -1,9 +1,71 @@
 @scope (.label-app) {
+  :scope {
+    --brand: var(--workspace-primary);
+    --brand-soft: var(--workspace-accent);
+    --brand-ink: var(--workspace-card);
+    --brand-line: var(--workspace-line);
+    --surface-1: var(--workspace-card);
+    --surface-2: var(--workspace-bg);
+    --line: var(--workspace-line);
+    --text: var(--workspace-ink);
+    --radius-lg: var(--workspace-radius);
+    color: var(--text);
+  }
+
+  .label-consumer .card {
+    border-color: transparent;
+    border-radius: var(--workspace-radius);
+    box-shadow: var(--workspace-shadow);
+  }
+
+  .label-consumer .btn { min-height: 44px; }
+
   .label-consumer {
     max-width: 940px;
     margin-inline: auto;
     scroll-margin-top: calc(var(--topbar-h) + 1rem);
   }
+
+  .label-consumer--report { max-width: 1240px; }
+
+  .label-consumer .label-preferences {
+    width: min(100%, 720px);
+    margin-inline: auto;
+  }
+
+  .label-preferences > summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .75rem;
+    padding: 1rem;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .label-preferences > summary::-webkit-details-marker { display: none; }
+  .label-preferences > summary > span:nth-child(2) { display: grid; }
+  .label-preferences > summary > span:last-child::after { content: " +"; }
+  .label-preferences[open] > summary > span:last-child::after { content: " −"; }
+  .label-preference-fields { padding: 0 1rem 1rem; }
+  .label-preference-fields fieldset { min-width: 0; padding: 0; border: 0; margin: 0; }
+  .label-preference-fields legend { margin-bottom: .4rem; }
+  .label-chip-options { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .label-pref-chip {
+    min-height: 44px;
+    padding: .3rem .9rem;
+    background: var(--surface-2);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-pill);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--step--1);
+    cursor: pointer;
+  }
+
+  .label-pref-chip[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+  .label-pref-chip[aria-pressed="true"]::before { content: "✓ "; }
+  .label-personal-findings { border-inline-start: 3px solid var(--brand); padding-inline-start: .8rem; }
 
   .label-upload-header h1,
   .label-result-header h1 {
@@ -14,12 +76,39 @@
   }
 
   .label-upload-header {
-    padding-block: var(--space-sm);
+    align-items: center;
+    text-align: center;
+    padding-block: clamp(.75rem, 3vw, 2.5rem) .25rem;
+  }
+
+  .label-upload-mark {
+    display: grid;
+    place-items: center;
+    width: 58px;
+    height: 58px;
+    margin-bottom: .75rem;
+    border-radius: 18px;
+    color: var(--brand);
+    background: var(--brand-soft);
   }
 
   .label-upload {
-    max-width: 720px;
+    width: min(100%, 720px);
+    margin-inline: auto;
   }
+
+  .label-upload .dropzone {
+    gap: .6rem;
+    background: var(--surface-2);
+    border-color: var(--line-strong);
+    cursor: auto;
+  }
+
+  .label-upload .dropzone:hover { transform: none; }
+  .label-upload .dropzone.is-over { background: var(--brand-soft); }
+  .label-upload .dropzone__icon { background: var(--brand-soft); color: var(--brand); }
+  .label-upload .dropzone .btn { margin-block: .35rem; }
+  .label-scan-progress { color: var(--brand); text-align: center; }
 
   .label-upload-disclosure {
     max-width: 30rem;
@@ -40,18 +129,32 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-sm);
+    padding: clamp(.85rem, 2.5vw, 1.4rem);
+    border-radius: var(--workspace-radius);
+    background: var(--surface-1);
+    box-shadow: var(--workspace-shadow);
   }
 
-  .label-result-header > div:first-of-type {
+  .label-result-title {
     grid-column: 2;
   }
 
-  .label-result-header > img {
-    width: 64px;
-    height: 64px;
-    object-fit: cover;
+  .label-result-thumbnail {
+    width: clamp(64px, 9vw, 112px);
+    height: clamp(64px, 9vw, 94px);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: var(--surface-2);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
+  }
+
+  .label-result-thumbnail img {
+    width: min(100%, 94px);
+    height: min(100%, 94px);
+    max-width: none;
+    object-fit: contain;
   }
 
   .label-result-actions {
@@ -65,13 +168,21 @@
     outline: none;
   }
 
-  .label-score {
+  @media (min-width: 1100px) {
+    .label-report {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
+    .label-report > :is(.label-score, :last-child) { grid-column: 1 / -1; }
+  }
+
+  .label-consumer .label-score {
     display: flex;
     align-items: center;
     gap: clamp(1.1rem, 3.6vw, 2.75rem);
     min-height: 184px;
-    border-color: var(--brand-line);
-    background: linear-gradient(110deg, var(--brand-soft), var(--surface-1) 72%);
+    background: var(--brand-soft);
   }
 
   .label-score h2 {
@@ -125,8 +236,7 @@
 
   .label-metric {
     --metric-color: var(--brand);
-    border: 1px solid var(--line);
-    border-top: 2px solid var(--metric-color);
+    border: 0;
     border-radius: var(--radius-md);
     background: var(--surface-2);
     padding: var(--space-sm);
@@ -135,6 +245,9 @@
   .label-metric--protein { --metric-color: var(--protein); }
   .label-metric--carbs { --metric-color: var(--carbs); }
   .label-metric--fat { --metric-color: var(--fat); }
+  .label-metric--energy { background: var(--brand-soft); }
+  .label-metric--energy dd { font-size: clamp(2rem, 4vw, 3rem); }
+  .label-metric dt svg { display: block; color: var(--metric-color); margin-bottom: .4rem; }
 
   .label-metric dt {
     font-size: var(--step--1);
@@ -172,7 +285,7 @@
 
   .label-nutrient-row,
   .label-finding {
-    border: 1px solid var(--line);
+    border: 0;
     background: var(--surface-2);
     border-radius: var(--radius-md);
     padding: .65rem .85rem;
@@ -214,6 +327,19 @@
   }
 
   .label-advantage { color: var(--brand); }
+  .label-ingredient-name {
+    width: fit-content;
+    max-width: 100%;
+    padding: .3rem .65rem;
+    background: var(--brand-soft);
+    border-radius: var(--radius-pill);
+    overflow-wrap: anywhere;
+  }
+  .label-empty {
+    padding: .85rem 1rem;
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+  }
 
   .label-alternative-image {
     width: 100%;
@@ -243,10 +369,24 @@
     list-style: disc;
   }
 
+  .label-chat { overflow-wrap: anywhere; }
+  .label-chat .textarea { border-radius: var(--radius-md); }
+  .label-chat-message { padding: .75rem 1rem; border-radius: 18px; max-width: 90%; }
+  .label-chat-message--user {
+    align-self: flex-end;
+    background: var(--brand);
+    color: var(--brand-ink);
+    border-end-end-radius: 5px;
+  }
+  .label-chat-message--answer { background: var(--surface-2); border-end-start-radius: 5px; }
+  .label-chat-suggestions .btn { border-radius: var(--radius-pill); white-space: normal; }
+  .label-chat form > .btn { align-self: flex-end; }
+
   .label-edit-dialog {
     width: min(calc(100% - 2rem), 640px);
     max-height: calc(100dvh - 2rem);
     padding: 0;
+    overflow: hidden;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-lg);
     background: var(--surface-1);
@@ -349,5 +489,18 @@
     .label-edit-grid { grid-template-columns: 1fr; }
     .label-edit-footer .row { justify-content: stretch; }
     .label-edit-footer .btn { flex: 1; }
+  }
+
+  @media (max-width: 680px) {
+    .label-edit-dialog {
+      width: 100%;
+      max-width: 100%;
+      max-height: 94dvh;
+      margin: auto 0 0;
+      border-radius: var(--workspace-radius) var(--workspace-radius) 0 0;
+    }
+    .label-edit-form { max-height: 94dvh; }
+    .label-edit-footer { padding-bottom: max(.85rem, env(safe-area-inset-bottom)); }
+    .label-edit-body :is(input, select, textarea), .label-chat .textarea { font-size: 1rem; }
   }
 }

@@ -522,7 +522,16 @@ async def extract_label_endpoint(
         raise HTTPException(status_code=503, detail=str(error)) from error
 
     ocr_text = image_data["ocr_text"]
-    parsed = parse_label_text(ocr_text)
+    parsed = image_data.get("parsed_label") or parse_label_text(ocr_text)
+    nutrient_count = sum(item["value"] is not None for item in parsed["nutrients"].values())
+    ingredients_available = bool(parsed.get("ingredients"))
+    usable = nutrient_count or ingredients_available or any(
+        (parsed.get(field) or {}).get("value") for field in ("allergens", "may_contain")
+    )
+    parsed["scan_outcome"] = (
+        "successful" if nutrient_count >= 7 and parsed["basis"] and ingredients_available
+        else "partial" if usable else "insufficient"
+    )
     parsed.update(
         {
             "raw_ocr_text": image_data["raw_ocr_text"],

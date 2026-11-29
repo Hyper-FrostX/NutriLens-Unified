@@ -1078,3 +1078,37 @@
 .mt-auto {
   margin-top: auto;
 }
+.scan-camera {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(660px, calc(100% - 2rem));
+  max-height: min(90vh, 90dvh);
+  overflow: auto;
+  border: 1px solid var(--line);
+  color: var(--text);
+  background: var(--surface-1);
+}
+
+.scan-camera[open] { display: grid; gap: .85rem; }
+.scan-camera::backdrop { background: rgb(0 0 0 / .65); }
+.scan-camera__frame { position: relative; border-radius: 12px; overflow: hidden; background: #101614; }
+.scan-camera__frame[hidden] { display: none; }
+.scan-camera__frame :is(video, canvas) {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(50vh, 440px);
+  object-fit: contain;
+}
+.scan-camera__frame[data-label-frame="true"][data-live="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 13% 18%;
+  border: 2px solid rgb(255 255 255 / .75);
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .4), inset 0 0 0 1px rgb(0 0 0 / .4);
+  pointer-events: none;
+}
+.scan-camera__actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.scan-camera__actions button { min-height: 44px; }

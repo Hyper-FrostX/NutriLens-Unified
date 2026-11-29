@@ -12,13 +12,13 @@ Every launch verifies all four SHA-256 digests before importing the model runtim
 
 ## Install or verify
 
-The setup scripts install the matching inference ZIP into `food/backend/models/release/`. To verify explicitly:
+The checkout includes `release/nutriai-inference-private.zip` as one ordinary Git asset. The setup scripts verify its SHA-256, check the embedded manifest against `food/deployment/models.json`, and verify each weight before installing into `food/backend/models/release/`. A valid installation is reused. A missing or corrupted installation is repaired from the verified bundle. To run this model-only step explicitly:
 
 ```powershell
-py -3.14 food/backend/tools/verify_model_integrity.py --install release/nutriai-inference-private.zip
+py -3.14 food/backend/tools/verify_model_integrity.py --install-bundled
 ```
 
-On macOS use `python3.14` in place of `py -3.14`. Omit `--install` to check files already on disk.
+On macOS use `python3.14` in place of `py -3.14`. Omit `--install-bundled` to check files already on disk. To use another local copy of the matching archive, use `--install PATH`. That path validates the embedded manifest and per-model hashes.
 
 ## Replace a future model
 

@@ -908,8 +908,9 @@ def analyze_product(
             current_user,
             data,
             knowledge_records=knowledge_records,
+            scan_preferences=data.scan_preferences,
         )
-        if current_user is not None
+        if current_user is not None or data.scan_preferences is not None
         else None
     )
     nutrition_intelligence = build_nutrition_intelligence(
@@ -930,7 +931,7 @@ def analyze_product(
     if profile_result is None:
         personal_suitability = {
             "status": "NOT_EVALUATED",
-            "reason": "No authenticated personal profile was used.",
+            "reason": "No personal preferences were supplied.",
         }
     elif profile_result["personal_suitability"]["status"] == "unknown":
         personal_suitability = {
@@ -940,7 +941,7 @@ def analyze_product(
     elif profile_result["personal_suitability"]["status"] == "no_profile_factors":
         personal_suitability = {
             "status": "NOT_EVALUATED",
-            "reason": "The authenticated profile has no configured conditions or allergens.",
+            "reason": "No health conditions or allergens were selected.",
             "details": profile_result["personal_suitability"],
         }
     elif profile_result["personal_suitability"]["detected_concerns"]:
@@ -984,8 +985,8 @@ def analyze_product(
             "A missing or unmatched ingredient/allergen is not evidence of absence or safety.",
             "The health score uses only the existing project-configured nutrient method and is not an official grade or medical advice.",
             *(
-                ["No authenticated personal profile was used."]
-                if current_user is None
+                ["No personal preferences were supplied."]
+                if profile_result is None
                 else ["Personal analysis is limited to the supported profile rules."]
             ),
             (

@@ -1,5 +1,86 @@
 # LabelLens integration and verification
 
+## Self-contained Git checkout
+
+The Windows CPU check used a fresh snapshot of the staged Git files. It began with no Python environments, frontend dependencies, build output, databases, or extracted weights. The installer retrieved Python and npm dependencies and extracted the models from the checked-in ZIP. The four weight sizes and SHA-256 digests matched the embedded and repository manifests. Installer tests cover reuse, repair, missing and corrupt ZIPs, and a mismatched archive manifest.
+
+The supported default loads the calibrated 36-class MobileNetV3-Large classifier and dedicated YOLOv8n food-region detector. The bundled 17-class classifier and generic YOLOv8n support the existing explicit rollback profiles. The archive contains release weights, manifest metadata, and license notices. The installed weights and developer state stay outside Git.
+
+| Check | Clean checkout result |
+| --- | --- |
+| Windows startup | The gateway and both service health endpoints responded at `http://127.0.0.1:8000`. SQLite migrations and seeding ran from empty state. |
+| Model bundle | Archive and weight checks passed. The default profile loaded the trained, calibrated 36-class classifier and dedicated detector. The explicit rollback profile loaded the trained 17-class classifier and generic detector. |
+| Label Scanning and installer tests | 398 passed. Backend Ruff, model installer, and integration test lint passed. |
+| Food Scan backend | 304 tests passed. |
+| Frontend | 42 tests passed. Oxlint and the Vite production build passed. |
+| Gateway integration | Six live HTTP tests passed on the standard listener, and the same six passed on the offline listener. |
+| Offline Chromium walkthrough | Both scanners accepted simulated camera captures. Food Scan identified Idli and estimated 132 kcal for two pieces. Label OCR returned a 51/100 Health Score with personalized findings. Corrections, grounded Q&A, responsive navigation, and both themes passed with zero browser console errors. |
+
+The offline test blocked non-loopback Python DNS and socket connections and directed browser internet traffic to an unavailable proxy. The HTTP suite uses checked-in synthetic images. The extended browser walkthrough used the separate private benchmark fixtures for the known food cases. The Windows test used CPU inference and simulated camera inputs. Apple Silicon verification covered shell syntax and separate Python 3.14 wheel-resolution dry runs targeting arm64 macOS 15.
+
+## Camera, OCR, and personalization update
+
+Verified on Windows on November 29, 2026. The production listener runs at `http://127.0.0.1:8000`. A second gateway on loopback used an isolated state directory and blocked non-loopback Python sockets and DNS. The Chrome walkthrough sent internet traffic to an unavailable proxy while exercising both scanners through that gateway.
+
+### Root causes
+
+- The baseline applied EXIF orientation and small-angle deskew. Pixels stored sideways or upside down without orientation metadata were left as-is. The report reused the uploaded preview, so that orientation reached the thumbnail. On the available two-panel Maggi image, Tesseract returned mixed packaging text with a split table header and merged columns. The old OCR path concatenated contradictory passes, and the parser deliberately discarded ambiguous fields. The extraction endpoint returned HTTP 200 with missing values, which the frontend faithfully rendered in a full empty report. The same pipeline still read all nine nutrients on the clean fixture. The original browser upload could not be independently identified from the request attachment.
+- Food Scan used a file input with the mobile `capture` hint. It never requested a webcam stream. Desktop browsers had no live camera interface or permission feedback from that action.
+- The redesign retained the preference and profile components. The scanner received health and allergy props without using them in its request, and the backend ran its profile-based rules only with an authenticated profile. The new optional scan payload calls those same rules for guests and can override the visible settings for a signed-in scan. Signed-in users can also save through the existing profile endpoint.
+- The workspace and available archives were source exports with no Git commit metadata. The comparison used the previous portable source archive, the previously extracted redesign source, the original downloaded source archive where overlapping files were available, and a live baseline extraction. [Field-level comparison](LABEL-OCR-ACCURACY.md)
+
+The local OCR path ranks independent reads by label-field coverage and Tesseract confidence. It keeps the original image and uses separate copies for EXIF correction, quarter turns, scaling, deskew, perspective correction, contrast, denoising, and thresholding. Page segmentation modes 6, 11, and 3 cover block, sparse, and automatic layouts. A ruled-table pass uses the grid and printed header to associate each value with its column, and it corroborates ambiguous digits with independent reads. Raw candidates, field confidence, and source regions remain available for review. Weak scans take the recovery path and partial reports identify gaps in the available evidence.
+
+### Verification coverage
+
+| Check | Result |
+| --- | --- |
+| Frontend | 42 tests. Lint and Vite production build passed. |
+| LabelLens backend | 395 tests, including quarter turns, table column and units, guest personalization, and local routing of personalized Q&A. |
+| Food Scan backend | 304 tests and 737 subtests. The reported deprecations and short JWT fixture-key warnings come from the existing test suite. |
+| Live gateway | 6 HTTP integration tests on the standard gateway and 6 on the loopback-only verification gateway. |
+| Windows hardware | The ASUS webcam opened and captured a 1280-pixel-wide frame in each scanner. The physical frames were verified in preview. |
+| Simulated media | Chrome used known full-resolution frames for Food Scan inference and Label OCR. It verified switch, permission denial and upload fallback, retake, preview rotation, and stopped tracks on capture and module change. |
+| Responsive UI | Chrome exercised 360, 390, 430, 768, and 1408 CSS pixels, the desktop grid, both themes, drawer behavior, scan retention, and the mobile correction sheet. |
+
+The captured Idli fixture went through the local model and produced a 132 kcal estimate at two pieces. The captured synthetic label returned a 51/100 general score, all six report sections in order, and matching dairy, diabetes, high blood pressure, and lower-sodium findings. Vegetarian assessment stayed unavailable when the label supplied no declaration. Editing the label recalculated the score to 63/100 and retained the personalized selections. The unreadable upload used the recovery panel. A separate browser import of the Amul package panel showed 62 kcal and 40 mg of sodium per 100 mL and an unavailable allergen assessment. The browser log recorded zero console errors.
+
+Screenshots and the machine-readable walkthrough output are under `release/screenshots/camera-and-ocr/`. Camera captures shown in the screenshots use simulated media. Physical browser testing covered Chrome on Windows. Physical macOS, Android, and iOS Safari testing was unavailable. Small or low-contrast print, curved packs, inline chocolate nutrition, and two label panels in one image can still leave gaps. The app uses existing local English Tesseract data and exposes editable results. [Tesseract image and layout guidance](https://tesseract-ocr.github.io/tessdoc/ImproveQuality.html) · [Browser camera permissions and secure contexts](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+
+### Files modified
+
+- Shared capture and navigation in `food/frontend/src/camera.js`, `food/frontend/src/pages/home.js`, `food/frontend/src/router.js`, and `food/frontend/src/styles/components.css`.
+- Label workflow and profile controls in `frontend/src/App.jsx`, `frontend/src/modules/labelScanning/LabelScanningModule.jsx`, `frontend/src/features/nutrition/` (`LabelUploadForm.jsx`, `NutritionWorkspace.jsx`, `NutritionReport.jsx`, `ScanPreferences.jsx`, `healthPreferences.js`, `productAnalysisUtils.js`, and `ProductQuestionAnswer.jsx`), and `frontend/src/styles/label-results.css`.
+- OCR and analysis in `backend/main.py`, `backend/app/schemas/product_analysis.py`, and `backend/app/services/` (`label_ocr.py`, `label_parser.py`, `nutrition_table_ocr.py`, `personalized_analysis.py`, `personalized_suitability.py`, `product_analysis.py`, and `product_assistant.py`).
+- Regressions in `backend/tests/` (`test_label_ocr.py`, `test_label_parser.py`, `test_product_analysis.py`, and `test_product_assistant.py`) and `tests/browser_walkthrough.mjs`. Release packaging in `runtime/package_release.py`, documentation in `README.md` and `docs/`, and regenerated artifacts in `release/`.
+
+## Shared drawer and Label Scanning redesign
+
+Verified on Windows on November 29, 2026. The Windows startup script launched the production build at `http://127.0.0.1:8000` with the default application state directory. The browser and HTTP suites used separate verification state. Both workflows also ran with Chrome internet traffic sent to an unavailable proxy and non-loopback Python DNS and socket connections blocked on the verification instance.
+
+| Check | Result |
+| --- | --- |
+| Frontend tests, lint, production build | 42 passed. Lint and Vite build passed. |
+| LabelLens backend | 388 passed. |
+| Food Scan backend | 304 passed, with 737 subtests passed. |
+| Live unified gateway | 6 passed on the standard listener and 6 passed on the offline verification listener. |
+| Chrome walkthrough | 360, 390, 430, 768, and 1408 CSS px. No tested horizontal overflow, header overlap, or console errors. |
+
+Chrome verified the initially closed drawer, desktop content resizing, close-button focus restoration, mobile backdrop and Escape dismissal, and Label Scanning navigation without a dedicated Additives entry. The Food Scan hero, upload area, and primary button matched the previous source build for the computed colors, font, radius, and shadow checked by the walkthrough. Idli measured 132 kcal at two pieces. The mixed-plate flow retained three of four proposed foods after removing one. Both workflows retained their results across tab switches.
+
+The synthetic label returned 51/100 with the six report sections in order. The correction dialog cancelled without saving, then recalculated the score to 63/100 with sodium at 120 mg, a 30 g serving, and an unavailable protein value. The report displayed ingredient and allergen evidence, including a verified additive in the expanded details. Grounded Q&A returned the milk declaration, and manual entry without a known basis displayed an unavailable score. The live gateway suite verified comparable alternative selection and exclusion of an incompatible basis.
+
+The new captures and `browser-result.json` are under `release/screenshots/professional-redesign/`. The portable source ZIP was regenerated using the previous release archive's source inventory because this workspace was supplied as a source export. The private inference and benchmark ZIPs retain their original SHA-256 hashes.
+
+### Source changes
+
+- Shared navigation and theme controls in `food/frontend/src/main.js`, `food/frontend/src/components/shell.js`, `food/frontend/src/dom.js`, and `frontend/src/styles/unified.css`.
+- Label navigation in `frontend/src/App.jsx`, `frontend/src/components/layout/LabelNavigation.jsx`, and `frontend/src/modules/labelScanning/LabelScanningModule.jsx`.
+- Label presentation in `frontend/src/components/ui/Icon.jsx`, `frontend/src/features/nutrition/LabelUploadForm.jsx`, `NutritionWorkspace.jsx`, `NutritionReport.jsx`, `ProductQuestionAnswer.jsx`, `labelResults.js`, and `frontend/src/styles/label-results.css`.
+- Browser coverage in `tests/browser_walkthrough.mjs`. Documentation in `README.md`, `docs/REVIEW.md`, and this report.
+
+## Previous integration verification
+
 Verified on Windows 11 on November 28, 2026. The application starts at `http://127.0.0.1:8000` and opens in Food Scan.
 
 ## Label Scanning results redesign

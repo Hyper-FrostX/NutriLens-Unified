@@ -57,6 +57,21 @@ def _configured_provider(monkeypatch, provider="openai"):
         product_assistant._CACHE.clear()
 
 
+def test_personalized_question_uses_the_local_answer_with_a_hosted_provider_configured(monkeypatch):
+    _configured_provider(monkeypatch)
+
+    def reject_external_call(*args, **kwargs):
+        pytest.fail("Personalized question was sent to the hosted provider")
+
+    monkeypatch.setattr(product_assistant, "urlopen", reject_external_call)
+    response = ask_product_question("Does this contain milk?", {
+        "food_intelligence": {"personal_suitability": {"profile_configured": True}},
+        "allergen_analysis": {"declared_allergens": {"label_text": ["Milk"]}},
+    })
+    assert response["status"] == "answered"
+    assert response["evidence"]["declared_allergens"] == ["Milk"]
+
+
 @pytest.mark.parametrize("provider", ["gemini", "openai"])
 def test_configured_provider_returns_grounded_ai_answer_without_exposing_credentials(
     monkeypatch,

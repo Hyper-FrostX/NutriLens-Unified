@@ -1,10 +1,10 @@
 """Exercise the running LabelLens release over its public URL."""
 
-from concurrent.futures import ThreadPoolExecutor
 import os
-from pathlib import Path
 import re
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import httpx
 import pytest
@@ -62,7 +62,10 @@ def test_backend_namespaces(client):
     assert client.get("/api/label/health").is_success
     health = client.get("/api/food/health").json()
     assert health["models"]["classification"]["classes"] == 36
+    assert health["models"]["classification"]["trained_model"]
     assert health["models"]["classification"]["confidence_calibrated"]
+    assert health["models"]["detection"]["backend"] == "yolov8"
+    assert health["models"]["detection"]["version"].endswith("food-region-yolov8n.pt")
     assert health["models"]["classification"]["device"] == os.environ.get(
         "LABELLENS_TEST_DEVICE", health["models"]["classification"]["device"]
     )
@@ -175,3 +178,5 @@ def test_two_food_scans_can_finish_concurrently(client):
     assert drafts[0]["draft_id"] != drafts[1]["draft_id"]
     for draft in drafts:
         assert draft["items"] and client.get(draft["image_url"]).is_success
+        assert draft["model_versions"]["classification"].startswith("mobilenet_v3_large:")
+        assert draft["model_versions"]["detection"].endswith("food-region-yolov8n.pt")

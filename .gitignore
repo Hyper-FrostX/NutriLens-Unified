@@ -30,7 +30,7 @@ id_rsa
 id_ed25519
 
 # Inference assets, training data and release packages
-release/
+/release/*
 release-state/
 models/release/
 **/data/training/
@@ -49,6 +49,7 @@ runs/
 *.tflite
 *.parquet
 *.zip
+!/release/nutriai-inference-private.zip
 
 # Temporary files, tool caches and test output
 .work/

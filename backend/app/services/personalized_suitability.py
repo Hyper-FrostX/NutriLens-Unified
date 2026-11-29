@@ -2,6 +2,7 @@ import re
 from typing import Any
 
 from app.services.ingredient_analysis import contains_exact_phrase
+from app.services.personalized_analysis import profile_factors
 
 _GOAL_THRESHOLDS = {
     "lower_sugar": {
@@ -110,7 +111,8 @@ def evaluate_product_suitability(
     intelligence: dict,
     legacy_profile_analysis: dict | None,
 ) -> dict:
-    if user is None:
+    scan_preferences = getattr(data, "scan_preferences", None)
+    if user is None and scan_preferences is None:
         return {
             "status": "INSUFFICIENT_INFORMATION",
             "profile_configured": False,
@@ -122,17 +124,10 @@ def evaluate_product_suitability(
         }
 
     profile = _profile_values(user)
-    conditions = [
-        selection.condition.name
-        for selection in getattr(user, "health_condition_selections", [])
-        if selection.condition is not None
-    ]
-    allergens = []
-    for selection in getattr(user, "allergen_selections", []):
-        if selection.allergen is not None:
-            allergens.append(selection.allergen.name)
-        elif selection.custom_allergen_name:
-            allergens.append(selection.custom_allergen_name)
+    conditions, allergens = profile_factors(user, scan_preferences)
+    if scan_preferences is not None:
+        profile["dietary_preferences"] = list(dict.fromkeys(choice.value for choice in scan_preferences.dietary_preferences))
+        profile["nutrition_goals"] = list(dict.fromkeys(choice.value for choice in scan_preferences.nutrition_goals))
     profile_configured = bool(
         conditions
         or allergens
@@ -508,7 +503,7 @@ def evaluate_product_suitability(
         "missing_inputs": sorted(set(missing)),
         "goal_contributions": contributions,
         "explanation": (
-            "Profile rules compare available submitted label data with saved preferences. "
+            "Profile rules compare available submitted label data with your preferences. "
             "Unknown or missing evidence does not establish safety or absence."
         ),
     }

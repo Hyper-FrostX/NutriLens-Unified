@@ -67,6 +67,7 @@ function rememberOffset() {
 }
 
 async function render() {
+  document.dispatchEvent(new Event("scanner:leave"));
   const path = location.pathname;
   if (setModule) {
     if (path === LABEL_PAGE) {
