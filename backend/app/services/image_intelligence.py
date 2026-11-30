@@ -277,6 +277,84 @@ def create_preprocessed_variants(image: Image.Image) -> tuple[list[ImageVariant]
     }
 
 
+def detail_ocr_variant(image: Image.Image) -> ImageVariant | None:
+    """Isolate a package against uniform margins and enlarge small lettering."""
+    pixels = _pil_to_rgb_array(image)
+    height, width = pixels.shape[:2]
+    corners = np.array([pixels[0, 0], pixels[0, -1], pixels[-1, 0], pixels[-1, -1]], dtype=np.int16)
+    background = np.median(corners, axis=0)
+    if np.max(np.abs(corners - background)) <= 18:
+        distance = np.max(np.abs(pixels.astype(np.int16) - background), axis=2)
+        occupied = (distance > 35).astype(np.uint8)
+        occupied = cv2.morphologyEx(occupied, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        x, y, w, h = cv2.boundingRect(occupied)
+        if w * h < width * height * .18 or min(w, h) < 36:
+            x, y, w, h = 0, 0, width, height
+    else:
+        x, y, w, h = 0, 0, width, height
+    if max(w, h) > 1200 and w * h > width * height * .82:
+        return None
+    gray = _rgb_to_gray(pixels[y:y+h, x:x+w])
+    scale = min(5, max(1.0, 1700 / max(w, h)))
+    gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+    if np.median(gray) < 115:
+        gray = 255 - gray
+    gray = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray)
+    blurred = cv2.GaussianBlur(gray, (0, 0), sigmaX=1.1)
+    gray = cv2.addWeighted(gray, 1.25, blurred, -.25, 0)
+    pad = 15
+    gray = cv2.copyMakeBorder(gray, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=255)
+    transform = np.array([[scale, 0, pad - x*scale], [0, scale, pad - y*scale], [0, 0, 1]])
+    return ImageVariant(gray, "package_detail", transform, 0, False)
+
+
+def printed_panel_variants(image: Image.Image) -> list[ImageVariant]:
+    """Find compact panels printed on light, nearly uniform colour blocks."""
+    pixels, transform = _resize_ocr(_pil_to_rgb_array(image))
+    hue, saturation, lightness = cv2.split(cv2.cvtColor(pixels, cv2.COLOR_RGB2HSV))
+    height, width = hue.shape
+    bounds = []
+    for low in range(0, 180, 15):
+        mask = cv2.inRange(hue, low, min(179, low + 21))
+        mask[(saturation < 34) | (lightness < 135)] = 0
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        for contour in contours:
+            x, y, w, h = cv2.boundingRect(contour)
+            area = w * h
+            if min(w, h) < 42 or not .009 <= area / (width * height) <= .27:
+                continue
+            if not .35 <= w / h <= 2.7 or cv2.contourArea(contour) / area < .65:
+                continue
+            gray = _rgb_to_gray(pixels[y:y+h, x:x+w])
+            ink = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 21, 14)
+            count = np.count_nonzero(ink) / area
+            if .055 <= count <= .40:
+                bounds.append((area * count ** .5, x, y, w, h))
+    variants = []
+    retained = []
+    for _, x, y, w, h in sorted(bounds, reverse=True):
+        if any(
+            max(0, min(x+w, cx+cw) - max(x, cx)) * max(0, min(y+h, cy+ch) - max(y, cy))
+            > min(w*h, cw*ch) * .7
+            for cx, cy, cw, ch in retained
+        ):
+            continue
+        retained.append((x, y, w, h))
+        # Preserve a narrow surround so an adjacent header remains visible.
+        left, top = max(0, x-w//12), max(0, y-h//12)
+        crop = pixels[top:min(height, y+h+h//12), left:min(width, x+w+w//12)]
+        gray = _rgb_to_gray(crop)
+        scale = min(5, max(1, 1300 / max(gray.shape)))
+        gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+        gray = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8)).apply(gray)
+        local_transform = np.array([[scale, 0, -scale*left], [0, scale, -scale*top], [0, 0, 1]])
+        variants.append(ImageVariant(gray, "printed_color_panel", local_transform @ transform, 0, False))
+        if len(variants) == 3:
+            break
+    return variants
+
+
 def _candidate_regions(mask: np.ndarray, label: str, scale: float) -> list[dict]:
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     image_area = float(mask.shape[0] * mask.shape[1])

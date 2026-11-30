@@ -102,7 +102,7 @@ _NUTRIENT_PATTERNS = {
 _BASIS_PATTERNS = {
     "per_serving": re.compile(
         r"\b(?:(?:amount[ \t]*[:\-]?[ \t]*(?:per|por|for)|per)[ \t]+"
-        r"(?:serv(?:e|ing)))\b",
+        r"(?:serv(?:e|ing)|portion))\b",
         re.IGNORECASE,
     ),
     "per_100g": re.compile(r"\bper[ \t]*:?[ \t]*[1lI][0O]{2}[ \t]*(?:g|gms?|grams?)\b", re.IGNORECASE),
@@ -151,17 +151,29 @@ _INGREDIENT_STOP = re.compile(
     r"(?:[ \t]*[:\-][ \t]*|[ \t]+\d))",
     re.IGNORECASE,
 )
-_CONTAINS_DECLARATION = re.compile(
-    r"^[ \t]*(?:this[ \t]+product[ \t]+)?(?:(?P<bare>contains[ \t]+)(?![:\-])|"
-    r"(?:contains(?:[ \t]+allergens?)?|allergens?(?:[ \t]+(?:information|advice|declaration|note))?)"
-    r"[ \t]*[:\-][ \t]*)"
-    r"(?P<value>.*)$",
+_ALLERGEN_HEADER = r"allergens?(?:[ \t]+(?:information|advice|declaration|warning|note))?"
+_MAY_CONTAIN = r"(?:this[ \t]+product[ \t]+)?may[ \t]+(?:also[ \t]+)?contain(?:[ \t]+traces?[ \t]+of)?"
+_CROSS_CONTACT = (
+    r"(?:(?:this[ \t]+product[ \t]+(?:is[ \t]+)?)?"
+    r"(?:manufactured|made|processed|produced|packed|prepared)[ \t]+(?:in|on|at|using)\b"
+    r"[^:.;]{0,140}\b(?:facility|factory|plant|line|equipment|machinery)\b"
+    r"(?:[ \t]+(?:that[ \t]+)?(?:also[ \t]+)?(?:handles?|process(?:es|ing)|uses?|manufactures?))?"
+    r"|(?:shared[ \t]+(?:facility|equipment|line)|(?:risk[ \t]+of[ \t]+)?cross[- \t](?:contact|contamination))"
+    r"(?:[ \t]+with)?)"
+)
+_DECLARATION = re.compile(
+    rf"^[ \t]*(?:{_ALLERGEN_HEADER}[ \t]*[:\-]?[ \t]*)?"
+    rf"(?:(?P<cross>{_CROSS_CONTACT})|(?P<potential>{_MAY_CONTAIN})|"
+    r"(?P<contains>(?:this[ \t]+product[ \t]+)?contains(?:[ \t]+allergens?)?))"
+    r"(?:[ \t]*[:\-][ \t]*|[ \t]+|$)(?P<value>.*)$",
     re.IGNORECASE,
 )
-_MAY_CONTAIN_DECLARATION = re.compile(
-    r"^[ \t]*may[ \t]+contain"
-    r"(?:[ \t]+traces?[ \t]+of)?[ \t]*:?[ \t]*(?P<value>.*)$",
-    re.IGNORECASE,
+_ALLERGEN_HEADING = re.compile(rf"^[ \t]*{_ALLERGEN_HEADER}[ \t]*[:\-][ \t]*(?P<value>.*)$", re.I)
+_DECLARATION_BOUNDARY = re.compile(
+    rf"(?<=[.;])\s*(?=(?:{_CROSS_CONTACT}|{_ALLERGEN_HEADER}[ \t]*[:\-]|"
+    r"(?:this[ \t]+product[ \t]+)?contains\b))"
+    rf"|(?:(?<=[.;])\s*|(?<=\s))(?={_MAY_CONTAIN}\b)",
+    re.I,
 )
 _FSSAI_LICENSE = re.compile(
     r"^[ \t]*FSSAI[ \t]+"
@@ -224,21 +236,99 @@ def _normalize_serving_size(value: str) -> str:
 
 
 def _extract_serving_size(lines: list[str]) -> tuple[str | None, str | None, str | None]:
-    matches = [
-        (line, match)
+    candidates: list[tuple[str, str, str | None]] = []
+    text = "\n".join(lines)
+    package_matches = list(re.finditer(
+        r"(?P<count>\d+(?:[.,]\d+)?)\s*(?P<unit_name>cookies?|biscuits?|slices?|pieces?|bottles?|cans?)"
+        r"\s*\(\s*(?P<amount>\d+(?:[.,]\d+)?)\s*(?P<amount_unit>g|grams?|kg|ml|millilit(?:er|re)s?|l)\s*\)",
+        text,
+        re.I,
+    ))
+    for package_serving in package_matches:
+        count_unit = package_serving.group("unit_name").title()
+        amount = _normalize_serving_size(
+            f"{package_serving.group('amount')} {package_serving.group('amount_unit')}"
+        )
+        candidates.append((
+            package_serving.group(0),
+            f"{package_serving.group('count')} {count_unit} ({amount})",
+            _normalize_unit(package_serving.group("amount_unit")),
+        ))
+    if len(package_matches) == 1 and any(
+        re.search(r"\b(?:serv(?:ing|e)\s*(?:size|per)|per\s+serv(?:ing|e))\b", line, re.I)
         for line in lines
-        if (match := _SERVING_SIZE.match(line)) is not None
-        and re.search(r"\d", match.group("size"))
-    ]
-    if len(matches) != 1:
-        source_text = "\n".join(line for line, _ in matches) or None
+    ):
+        package_serving = package_matches[0]
+        count_unit = package_serving.group("unit_name").title()
+        amount = _normalize_serving_size(
+            f"{package_serving.group('amount')} {package_serving.group('amount_unit')}"
+        )
+        value = f"{package_serving.group('count')} {count_unit} ({amount})"
+        source_text = next(
+            (
+                f"{line}\n{package_serving.group(0)}"
+                for line in lines
+                if re.search(r"\b(?:serv(?:ing|e)\s*(?:size|per)|per\s+serv(?:ing|e))\b", line, re.I)
+            ),
+            package_serving.group(0),
+        )
+        return value, _normalize_unit(package_serving.group("amount_unit")), source_text
+    for index, line in enumerate(lines):
+        match = _SERVING_SIZE.match(line)
+        if match is not None and re.search(r"\d", match.group("size")):
+            source_text = line
+            value = _normalize_serving_size(match.group("size"))
+            label_unit = _normalize_unit(match.group("label_unit"))
+            if label_unit and value and not _SERVING_UNIT.search(value):
+                value = f"{value} {label_unit}"
+            candidates.append((source_text, value, label_unit))
+            continue
+
+        if re.search(r"\bserv(?:ing|e)\s*size\b", line, re.I):
+            continuation = line
+            if not re.search(r"\d", line) and index + 1 < len(lines):
+                continuation = f"{line} {lines[index + 1].strip()}"
+                source_text = f"{line}\n{lines[index + 1].strip()}"
+            else:
+                source_text = line
+            reading = re.search(
+                r"(?:serv(?:ing|e)\s*size\s*(?:[:=]\s*)?)"
+                r"(?P<value>[^%|\n]*?(?:\d+(?:[.,]\d+)?\s*(?:kg|g|gms?|grams?|ml|"
+                r"millilit(?:er|re)s?|l|lit(?:er|re)s?|oz|ounces?|"
+                r"fl\.?\s*oz|cups?|tbsp|tsp|pieces?|packs?|cookies?|biscuits?|slices?|bottles?|cans?)"
+                r"|\d+(?:[.,]\d+)?\s*(?:\([^)]*\d+(?:[.,]\d+)?\s*(?:g|ml)[^)]*\))))",
+                continuation,
+                re.I,
+            )
+            if reading:
+                value = _normalize_serving_size(reading.group("value").strip())
+                candidates.append((source_text, value, None))
+
+        cookie_or_biscuit = re.search(
+            r"(?P<count>\d+(?:[.,]\d+)?)\s*(?:cookies?|biscuits?)\s*"
+            r"\(\s*(?P<amount>\d+(?:[.,]\d+)?)\s*(?P<unit>g|grams?|ml|millilit(?:er|re)s?)\s*\)",
+            line,
+            re.I,
+        )
+        if cookie_or_biscuit:
+            value = (
+                f"{cookie_or_biscuit.group('count')} "
+                f"{'cookies' if 'cook' in cookie_or_biscuit.group(0).lower() else 'biscuits'} "
+                f"({_normalize_serving_size(cookie_or_biscuit.group('amount') + ' ' + cookie_or_biscuit.group('unit'))})"
+            )
+            candidates.append((line, value, _normalize_unit(cookie_or_biscuit.group("unit"))))
+
+    unique_by_value: dict[str, tuple[str, str, str | None]] = {}
+    for source, value, unit in candidates:
+        normalized_value = re.sub(r"\s+", " ", value).strip().casefold()
+        if normalized_value not in unique_by_value:
+            unique_by_value[normalized_value] = (source, value, unit)
+    candidates = list(unique_by_value.values())
+    if len(candidates) != 1:
+        source_text = "\n".join(source for source, _, _ in candidates) or None
         return None, None, source_text
 
-    source_text, match = matches[0]
-    value = _normalize_serving_size(match.group("size"))
-    label_unit = _normalize_unit(match.group("label_unit"))
-    if label_unit and value and not _SERVING_UNIT.search(value):
-        value = f"{value} {label_unit}"
+    source_text, value, label_unit = candidates[0]
     unit_match = _SERVING_UNIT.search(value)
     unit = _normalize_unit(unit_match.group(1)) if unit_match else label_unit
     return value or None, unit, source_text
@@ -366,6 +456,10 @@ def _parse_nutrient(
         percentages = [_number(cell["value"]) for cell in _PERCENT_TOKEN.finditer(rest)]
         daily_value = percentages[0] if len(percentages) == 1 else None
         if table:
+            if field in {"energy_kcal", "energy_kj"} and any(cell["unit"] for cell in cells):
+                matching_energy = [cell for cell in cells if _normalize_unit(cell["unit"]) == expected_unit]
+                if matching_energy:
+                    cells = matching_energy
             if len(cells) != len(table[0]):
                 if cells or _TRACE_TOKEN.search(rest):
                     ambiguous = True
@@ -374,6 +468,15 @@ def _parse_nutrient(
         elif len(cells) > 1 and expected_unit in _MASS_IN_GRAMS:
             if single_daily_column and cells[0]["unit"] and all(not cell["unit"] for cell in cells[1:]):
                 cells = cells[:1]
+            elif basis == "per_serving" and len(cells) >= 2:
+                serving_cells = [
+                    cell for cell in cells
+                    if _normalize_unit(cell["unit"]) == expected_unit
+                ]
+                if serving_cells:
+                    cells = serving_cells[:1]
+                else:
+                    cells = cells[:1]
             else:
                 ambiguous = True
                 continue
@@ -402,8 +505,11 @@ def _parse_nutrient(
         if not cells and daily_value is not None and not table:
             candidates.append({**_field(None, label_unit, source), "daily_value_percent": daily_value})
 
+    quantified = [item for item in candidates if item["value"] is not None or item.get("qualifier")]
+    if quantified:
+        candidates = quantified
     distinct = {
-        (item["value"], item["unit"], item.get("limit"), item.get("qualifier"), item.get("daily_value_percent"))
+        (item["value"], item["unit"], item.get("limit"), item.get("qualifier"))
         for item in candidates
     }
     if len(distinct) == 1 and not ambiguous:
@@ -446,7 +552,7 @@ def _extract_ingredients(lines: list[str]) -> tuple[str | None, str | None]:
     value_parts = [first_line] if first_line else []
     source_parts = [source_line]
     for line in lines[start_index + 1 :]:
-        if _INGREDIENT_STOP.match(line):
+        if _INGREDIENT_STOP.match(line) or _DECLARATION.match(line):
             break
         if line.strip():
             value_parts.append(line.strip())
@@ -517,54 +623,50 @@ def _split_declaration_items(value: str) -> list[str]:
     return parts
 
 
-def _extract_allergen_declarations(
-    lines: list[str],
-) -> tuple[dict, dict]:
-    allergens: list[str] = []
-    allergen_sources: list[str] = []
-    may_contain: list[str] = []
-    may_contain_sources: list[str] = []
+def label_text_lines(text: str) -> list[str]:
+    """Separate inline warnings without treating ingredient parentheses as declarations."""
+    text = re.sub(r"this[ \t]*\n[ \t]*product[ \t]+contains\b", "this product contains", text, flags=re.I)
+    text = re.sub(r"(?<=[.;])\s+(?=ingredients?\s*:)", "\n", text, flags=re.I)
+    return [
+        part.strip() for line in text.splitlines()
+        for part in _DECLARATION_BOUNDARY.split(line) if part.strip()
+    ]
 
-    for line in lines:
-        may_match = _MAY_CONTAIN_DECLARATION.match(line)
-        if may_match:
-            may_contain.extend(_split_declaration_items(may_match.group("value")))
-            may_contain_sources.append(line)
+
+def _extract_allergen_declarations(lines: list[str]) -> tuple[dict, dict, dict]:
+    collected = {"contains": [], "potential": [], "cross": []}
+    sources = {kind: [] for kind in collected}
+    for index, line in enumerate(lines):
+        match = _DECLARATION.match(line)
+        kind = next((key for key in collected if match and match[key]), "contains")
+        match = match or _ALLERGEN_HEADING.match(line)
+        if not match:
             continue
-
-        contains_match = _CONTAINS_DECLARATION.match(line)
-        if not contains_match:
+        value = match["value"].strip(" :;-")
+        source = line
+        # Continue an explicitly wrapped list, stopping at a new label section.
+        while index + 1 < len(lines) and (
+            not value or value.endswith((",", ";")) or value.casefold().endswith(" and")
+        ):
+            continuation = lines[index + 1]
+            if _DECLARATION.match(continuation) or _INGREDIENT_STOP.match(continuation) or not _DECLARED_ALIAS.search(continuation):
+                break
+            value = f"{value} {continuation}".strip()
+            source += "\n" + continuation
+            index += 1
+        if (
+            not value
+            or re.match(r"(?:less than|a source of|no\b|only\b|\d)", value, re.I)
+            or (match.re is _ALLERGEN_HEADING and re.match(r"see\b|for\b|refer\b", value, re.I))
+            or (kind == "contains" and match.re is _DECLARATION and ":" not in line
+                and not _DECLARED_ALIAS.search(value))
+        ):
             continue
-        if contains_match.group("bare") and not _DECLARED_ALIAS.search(contains_match.group("value")):
-            continue
-
-        value = re.sub(
-            r"^[ \t]*contains\b[ \t]*:?[ \t]*",
-            "",
-            contains_match.group("value"),
-            flags=re.IGNORECASE,
-        )
-        may_inline = _INLINE_MAY_CONTAIN.search(value)
-        if may_inline:
-            allergen_value = value[: may_inline.start()].strip(" ;,")
-            may_value = value[may_inline.end() :].strip(" :-")
-            if may_value.casefold().startswith("traces of "):
-                may_value = may_value[10:]
-            if may_value:
-                may_contain.extend(_split_declaration_items(may_value))
-                may_contain_sources.append(line)
-        else:
-            allergen_value = value
-        if allergen_value:
-            allergens.extend(_split_declaration_items(allergen_value))
-            allergen_sources.append(line)
-
-    return (
-        _field(allergens or None, source_text="\n".join(allergen_sources) or None),
-        _field(
-            may_contain or None,
-            source_text="\n".join(may_contain_sources) or None,
-        ),
+        collected[kind].extend(_split_declaration_items(value))
+        sources[kind].append(source)
+    return tuple(
+        _field(list(dict.fromkeys(items)) or None, source_text="\n".join(sources[kind]) or None)
+        for kind, items in collected.items()
     )
 
 
@@ -689,13 +791,105 @@ def _validate_amounts(nutrients: dict, basis: str | None) -> None:
         item.update(detected_value=item["value"], value=None, issue=issue)
 
 
+def nutrition_column_rank(basis, nutrients, serving_size):
+    def has_value(*names):
+        return any(
+            nutrients[name]["value"] is not None and nutrients[name]["unit"] in _MASS_IN_GRAMS
+            for name in names
+        )
+
+    scoring_count = sum((
+        has_value("sugar_g", "added_sugar_g"),
+        has_value("sodium_mg", "salt_g"),
+        has_value("saturated_fat_g"),
+    )) if basis and (basis != "per_serving" or serving_size) else 0
+    count = sum(item["value"] is not None for item in nutrients.values())
+    return scoring_count, bool(count), {"per_100g": 3, "per_100ml": 2, "per_serving": 1, None: 0}[basis], count
+
+
+_INLINE_NUTRIENT = re.compile(
+    r"(?<![\w])(?:of\s+which\s+)?(?:" + "|".join(
+        label for label, _ in _NUTRIENT_DEFINITIONS.values()
+    ) + r")\b(?=\s*(?:\([^)]{1,20}\))?[\s:|]*[<.\d])",
+    re.I,
+)
+_INLINE_NUTRITION = re.compile(
+    r"\bnutrition(?:al)?\s+(?:facts|information|values?)\b", re.I
+)
+_INLINE_BOUNDARY = re.compile(
+    r"\s+(?=(?:%\s*(?:rda|dv)|recommended\s+dietary|net\s+(?:weight|quantity))\b)", re.I
+)
+
+
+_NUTRIENT_ROW_START = re.compile(
+    r"(?<!\w)(?:" + "|".join(label for label, _ in _NUTRIENT_DEFINITIONS.values()) + r")\b",
+    re.I,
+)
+_ROW_LEFT_MARKS = re.compile(r"^[\s\W_]*(?:[A-Za-z]{1,3}\s*[\])|]\s*)?[\s\W_]*$")
+_TRANSLATION_PREFIX = re.compile(r"^(?P<label>[a-z ]{2,34})\s*/", re.I)
+_STANDARD_LABEL = re.compile(r"^(?:of which\s+)?(?:" + "|".join(
+    label for label, _ in _NUTRIENT_DEFINITIONS.values()
+) + r")$", re.I)
+
+
+def _clean_nutrition_row(line):
+    key = _NUTRIENT_ROW_START.search(line)
+    if key and _ROW_LEFT_MARKS.fullmatch(line[:key.start()]):
+        line = line[key.start():]
+    localized = _TRANSLATION_PREFIX.match(line)
+    if localized and _STANDARD_LABEL.fullmatch(localized["label"].strip()):
+        amounts = list(_NUMERIC_TOKEN.finditer(line[localized.end():]))
+        # A slash-delimited translation is discarded only when the end of
+        # the same line preserves a complete printed amount and unit.
+        valid = [amount for amount in amounts if amount["unit"]]
+        if valid:
+            trailing = line[localized.end() + valid[0].start():]
+            if re.fullmatch(r"[\s\d.,mgkjcalKJ/|]+", trailing):
+                line = f"{localized['label'].strip()} {trailing}"
+    return line
+
+
+def _nutrition_rows(lines):
+    """Read compact inline panels while keeping the original text as evidence."""
+    joined = []
+    for line in lines:
+        if joined and re.search(r"\\bnutrition\\b.*\\bper\\b[ |]+per\\b", joined[-1], re.I) and re.match(
+            r"^[| ]*information\\b.*\\b[1lI][0O]{2}\\s*g\\b.*\\bserv(?:e|ing)\\b", line, re.I
+        ):
+            joined[-1] = "Nutrition Information Per 100 g | Per Serving"
+        else:
+            joined.append(line)
+    # OCR sometimes reads the compact printed gram glyph as q. Restrict
+    # normalization to a standalone unit inside parentheses after a label.
+    lines = [re.sub(r"(?<=\w)\s*\(q\)", " (g)", line, flags=re.I) for line in joined]
+    rows = []
+    in_panel = False
+    for line in lines:
+        marker = _INLINE_NUTRITION.search(line)
+        if marker:
+            in_panel = True
+            line = line[marker.start():]
+        if any(pattern.search(line) for pattern in _BASIS_PATTERNS.values()):
+            in_panel = True
+        if in_panel:
+            line = _clean_nutrition_row(_INLINE_BOUNDARY.split(line, maxsplit=1)[0])
+        candidates = list(_INLINE_NUTRIENT.finditer(line)) if in_panel else []
+        if len(candidates) < 2:
+            rows.append(line)
+            continue
+        prefix = line[:candidates[0].start()].strip()
+        if prefix and (marker or any(pattern.search(prefix) for pattern in _BASIS_PATTERNS.values())):
+            rows.append(prefix)
+        rows.extend(
+            line[match.start():end].strip(" |\t;:-")
+            for match, end in zip(candidates, [m.start() for m in candidates[1:]] + [len(line)], strict=True)
+        )
+    return rows
+
+
 def parse_label_text(ocr_text: str) -> dict:
     """Parse conservative, review-required fields from raw OCR text."""
-    line_text = re.sub(r"this[ \t]*\n[ \t]*product[ \t]+contains\b", "this product contains", ocr_text, flags=re.I)
-    lines = [part for line in line_text.splitlines() for part in re.split(
-        r"(?<=[.!])\s+(?=(?:(?:this\s+product\s+)?contains|may\s+contain|allergen\s+(?:advice|information|declaration))\b)", line,
-        flags=re.I,
-    )]
+    lines = label_text_lines(ocr_text)
     product_name, product_source = _extract_labeled_value(
         _PRODUCT_NAME,
         lines,
@@ -704,30 +898,33 @@ def parse_label_text(ocr_text: str) -> dict:
     serving_size_text, serving_size_unit, serving_size_source = (
         _extract_serving_size(lines)
     )
-    basis, basis_source = _extract_basis(ocr_text)
-    table = _table_header(lines)
+    nutrition_rows = _nutrition_rows(lines)
+    basis, basis_source = _extract_basis("\n".join(nutrition_rows))
+    table = _table_header(nutrition_rows)
     if table:
-        basis = next((key for key in ("per_100g", "per_100ml", "per_serving") if key in table[0]), None)
-        basis_source = lines[table[1]]
+        basis_source = nutrition_rows[table[1]]
     ingredients_text, ingredients_source = _extract_ingredients(lines)
     ingredients = (
         _split_ingredients(ingredients_text)
         if ingredients_text is not None
         else None
     )
-    allergens, may_contain = _extract_allergen_declarations(lines)
+    allergens, may_contain, cross_contact = _extract_allergen_declarations(lines)
     fssai_license_number = _extract_fssai_license(lines)
 
     nutrition_columns = {
         column_basis: {
-            field: _parse_nutrient(field, lines, column_basis, table)
+            field: _parse_nutrient(field, nutrition_rows, column_basis, table)
             for field in _NUTRIENT_DEFINITIONS
         }
         for column_basis in (table[0] if table else [basis])
     }
-    nutrients = nutrition_columns[basis]
     for column_basis, column in nutrition_columns.items():
         _validate_amounts(column, column_basis)
+    basis = max(nutrition_columns, key=lambda key: nutrition_column_rank(
+        key, nutrition_columns[key], serving_size_text
+    ))
+    nutrients = nutrition_columns[basis]
 
     brand = _extract_labeled_value(_BRAND, lines, "value")
     net_quantity = _extract_labeled_value(_NET_QUANTITY, lines, "value")
@@ -750,6 +947,7 @@ def parse_label_text(ocr_text: str) -> dict:
         "ingredients": _field(ingredients, source_text=ingredients_source),
         "allergens": allergens,
         "may_contain": may_contain,
+        "cross_contact": cross_contact,
         "fssai_license_number": fssai_license_number,
         "nutrients": nutrients,
         "brand": _field(brand[0], source_text=brand[1]),
@@ -765,6 +963,7 @@ def parse_label_text(ocr_text: str) -> dict:
         "ingredients",
         "allergens",
         "may_contain",
+        "cross_contact",
         "fssai_license_number",
     ]
 
@@ -782,6 +981,7 @@ def parse_label_text(ocr_text: str) -> dict:
         "ingredients": ingredients,
         "allergens": allergens,
         "may_contain": may_contain,
+        "cross_contact": cross_contact,
         "fssai_license_number": fssai_license_number,
         "extracted_fields": extracted_fields,
         "review_required_fields": review_required_fields,

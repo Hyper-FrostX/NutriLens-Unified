@@ -73,6 +73,13 @@ def read_table(image, edges, origin, original, read_column):
     labels = []
     for line in columns[0]:
         heading = _HEADING.sub("", line["text"]).strip()
+        # The left column can print several translations for the same row.
+        # Preserve the English nutrient and the independently read amount cell.
+        if "/" in heading:
+            head = heading.split("/", 1)[0].strip()
+            if any((match := pattern.fullmatch(head)) and not match["rest"].strip()
+                   for pattern in _NUTRIENT_PATTERNS.values()):
+                heading = head
         heading = re.sub(r"^saturates\b", "Saturated Fat", heading, flags=re.I)
         heading = re.sub(r"^Eneray$", "Energy", heading, flags=re.I)
         heading = re.sub(r"^Prote$", "Protein", heading, flags=re.I)
@@ -81,8 +88,14 @@ def read_table(image, edges, origin, original, read_column):
         heading = re.sub(r"\(not\s+more\s+than[])]$", "(not more than)", heading, flags=re.I)
         for pattern in _NUTRIENT_PATTERNS.values():
             match = pattern.match(heading)
-            if match and not match.group("rest").strip():
+            if not match:
+                continue
+            remainder = match["rest"].strip()
+            if not remainder:
                 labels.append((heading, line))
+                break
+            if match["label_unit"] and re.fullmatch(r"[-\s_|.]+(?:o{1,2})?", remainder, re.I):
+                labels.append((f"{match['label']} ({match['label_unit']})", line))
                 break
     if len(labels) < 3:
         return None
@@ -100,7 +113,9 @@ def read_table(image, edges, origin, original, read_column):
         if len(bases) == 1:
             candidates.setdefault(bases[0], []).append((normalized_header, header_lines, column, bounds_pair, index))
     if not candidates and (
-        len(columns) == 2 or all(re.search(r"%|\brda\b", header, re.I) for header in header_texts[2:])
+        len(columns) == 2
+        or re.search(r"\bamount\s+per\b", header_texts[0], re.I)
+        or all(re.search(r"%|\brda\b", header, re.I) for header in header_texts[2:])
     ):
         # Some tables print a single "Amount per 100 ml" header across the
         # nutrient-name and amount cells, followed by percentage columns.

@@ -663,8 +663,16 @@ def match_allergen_text(
         if any(_normalize(name) == normalized_target for name in record_names):
             aliases = record_names
             break
-    for alias in aliases:
-        if contains_exact_phrase(text, alias):
+    for alias in sorted(aliases, key=len, reverse=True):
+        candidate = text
+        if normalized_target in {"dairy", "milk", "butter", "cream", "cheese"} or aliases[0] == "Dairy":
+            # Plant analogues and cocoa butter do not name a dairy ingredient.
+            candidate = re.sub(
+                r"\b(?:soy(?:a|bean)?|coconut|almond|cashew|oat|rice|pea|plant(?:[- ]based)?|nut)[ -]+"
+                r"(?:milk|butter|cream|cheese|yogh?urt)\b|\b(?:cocoa|cacao|peanut|shea)\s+butter\b|"
+                r"\bcream of tartar\b", "", candidate, flags=re.I,
+            )
+        if contains_exact_phrase(candidate, alias):
             return alias
     return None
 

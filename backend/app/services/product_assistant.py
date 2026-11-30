@@ -182,6 +182,7 @@ def build_structured_product_context(context: dict[str, Any]) -> dict:
             "ingredient_matches": allergen_analysis.get("ingredient_matches", [])[:50],
             "declared": allergen_analysis.get("declared_allergens", {}),
             "may_contain": allergen_analysis.get("may_contain", {}),
+            "cross_contact": allergen_analysis.get("cross_contact", {}),
         },
         "profile_assessment": food_intelligence.get("personal_suitability")
         or report.get("personalized_suitability"),

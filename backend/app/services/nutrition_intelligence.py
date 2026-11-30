@@ -52,6 +52,15 @@ def _convert_unit(value: float, unit: str | None, expected: str) -> float | None
     return value * factor if factor is not None else None
 
 
+def sodium_from_salt(data: Any) -> float | None:
+    """Convert declared salt to sodium equivalent (salt / 2.5)."""
+    salt = data.additional_nutrients.get("salt_g")
+    if salt is None or salt.value is None:
+        return None
+    grams = _convert_unit(salt.value, salt.unit, "g")
+    return round(grams * 400, 4) if grams is not None else None
+
+
 def _source_values(data: Any) -> dict[str, tuple[float, str | None]]:
     values: dict[str, tuple[float, str | None]] = {}
     primary = {
@@ -69,6 +78,11 @@ def _source_values(data: Any) -> dict[str, tuple[float, str | None]]:
         if value is not None and name in _FIELDS:
             # Explicit primary fields take precedence over duplicate extras.
             values.setdefault(name, (value, item.unit))
+    sodium_entry = values.get("sodium_mg")
+    if sodium_entry is None or _convert_unit(*sodium_entry, "mg") is None:
+        sodium = sodium_from_salt(data)
+        if sodium is not None:
+            values["sodium_mg"] = (sodium, "mg")
     return values
 
 

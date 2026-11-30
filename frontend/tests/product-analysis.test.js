@@ -44,6 +44,7 @@ test("builds the product request with separate allergen text and explicit units"
     may_contain_text: "peanuts",
     allergens: null,
     may_contain: ["peanuts"],
+    cross_contact: null,
     sugar_g: 4.5,
     sugar_unit: "g",
     added_sugar_g: null,
@@ -241,6 +242,7 @@ test("builds a complete correction record from the explicitly reviewed form valu
     ingredientsText: "oats, honey",
     declaredAllergenText: "milk",
     mayContainText: "peanuts",
+    crossContactText: "Soy",
     nutrients: { sugar_g: "8", sodium_mg: "" },
     additionalNutrients: {
       protein_g: { value: "6", unit: "g" },
@@ -255,6 +257,7 @@ test("builds a complete correction record from the explicitly reviewed form valu
     ingredients_text: "oats, honey",
     allergens: "milk",
     may_contain: "peanuts",
+    cross_contact: "Soy",
     nutrients: { sugar_g: "8", sodium_mg: "", protein_g: "6" },
     other_fields: { fssai_license_number: "12345678901234" },
   });

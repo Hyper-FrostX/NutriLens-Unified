@@ -156,7 +156,7 @@ def test_label_ocr_rule_analysis_and_history(client):
     criteria = {"sugar_g": 9, "sugar_unit": "g", "sodium_mg": 100, "sodium_unit": "mg"}
     for name, basis in (("Lower sugar wheat biscuits", "per_100g"), ("Noncomparable drink", "per_100ml")):
         stored = client.post("/api/label/analyze/product", headers=headers, json={
-            **criteria, "product_name": name, "basis": basis, "save_to_history": True,
+            **criteria, "product_name": name, "basis": basis, "save_to_history": True, "corrections_confirmed": True,
         })
         stored.raise_for_status()
         assert stored.json()["saved_scan_id"]
@@ -167,7 +167,10 @@ def test_label_ocr_rule_analysis_and_history(client):
     compared.raise_for_status()
     alternatives = compared.json()["alternatives"]
     assert alternatives["status"] == "POTENTIAL_ALTERNATIVES"
-    assert [item["product"] for item in alternatives["items"]] == ["Lower sugar wheat biscuits"]
+    names = [item["product"] for item in alternatives["items"]]
+    assert "Lower sugar wheat biscuits" in names
+    assert any(item["source_provenance"] != "user_saved_analysis" for item in alternatives["items"])
+    assert "Noncomparable drink" not in names
     assert {item["basis"] for item in alternatives["items"][0]["improvements"]} == {"per_100g"}
     assert client.get("/api/label/scans", headers=headers).status_code == 200
     assert len(client.get("/api/label/scans", headers=headers).json()) == 3
@@ -230,7 +233,9 @@ def test_multiple_label_photos_keep_source_evidence_and_withhold_conflicts(clien
     assert {(item["value"], item["source_image"]) for item in conflict["alternatives"]} == {(820, 2), (120, 4)}
     analysis = client.post("/api/label/analyze/product", json=evidence)
     analysis.raise_for_status()
-    assert analysis.json()["nutrition"]["health_score"]["score"] is None
+    partial_score = analysis.json()["nutrition"]["health_score"]
+    assert partial_score["score"] == 65
+    assert partial_score["missing_categories"] == ["sodium or salt"]
     evidence.update(
         sodium_mg=120, sodium_unit="mg", sugar_g=28, sugar_unit="g",
         saturated_fat_g=11, saturated_fat_unit="g", corrections_confirmed=True,
@@ -238,3 +243,132 @@ def test_multiple_label_photos_keep_source_evidence_and_withhold_conflicts(clien
     corrected = client.post("/api/label/analyze/product", json=evidence)
     corrected.raise_for_status()
     assert corrected.json()["nutrition"]["health_score"]["score"] is not None
+
+
+
+def test_guest_gets_partial_score_allergen_evidence_and_reference_labels(client):
+    payload = {
+        "product_name": "Crunchy Wheat Biscuits",
+        "label_text": (
+            "Ingredients: wheat flour, cocoa butter, whey powder. Contains: Milk. "
+            "May contain sesame. Made on shared equipment that also processes peanuts."
+        ),
+        "basis": "per_100g",
+        "sugar_g": 28,
+        "sugar_unit": "g",
+        "additional_nutrients": {"salt_g": {"value": 2.05, "unit": "g"}},
+        "extraction_metadata": {"validation": {"score_ready": False}},
+        "scan_preferences": {"allergens": ["Peanuts"], "nutrition_goals": ["lower_sodium"]},
+    }
+    response = client.post("/api/label/analyze/product", json=payload)
+    response.raise_for_status()
+    report = response.json()
+    score = report["nutrition"]["health_score"]
+    assert score["score"] == 66
+    assert score["data_completeness"]["assessed"] == 2
+    assert score["missing_categories"] == ["saturated fat"]
+    assert score["factors"][1]["source"] == "derived_from_declared_salt"
+    evidence = report["allergen_analysis"]
+    assert evidence["declared_allergens"]["matches"][0]["allergen"] == "Dairy"
+    assert evidence["may_contain"]["matches"][0]["allergen"] == "Sesame"
+    assert evidence["cross_contact"]["matches"][0]["allergen"] == "Peanuts"
+    personalized = report["food_intelligence"]["personal_suitability"]["assessments"]
+    assert any(item["factor"] == "allergen:Peanuts" and item["status"] == "potential_conflict" for item in personalized)
+    alternatives = report["alternatives"]
+    assert alternatives["status"] == "POTENTIAL_ALTERNATIVES"
+    assert 1 <= len(alternatives["items"]) <= 3
+    for candidate in alternatives["items"]:
+        assert candidate["source_provenance"]["source_url"].startswith("https://")
+        sodium = next(item for item in candidate["improvements"] if item["nutrient"] == "sodium_mg")
+        assert sodium["alternative_value"] < sodium["current_value"] == 820
+    assert score["coverage"] == "partial"
+    assert score["classification"] is None
+    assert score["score_interval"] == {"min": 36, "max": 66}
+
+    corrected = client.post("/api/label/analyze/product", json={
+        **payload,
+        "corrections_confirmed": True,
+        "sugar_g": 0, "sodium_mg": 120, "sodium_unit": "mg",
+        "ingredients_text": "oats, cocoa butter",
+        "allergens": [], "may_contain": [], "cross_contact": [],
+    }).json()
+    assert corrected["nutrition"]["health_score"]["score"] == 98
+    assert corrected["allergen_analysis"]["status"] == "no_findings"
+    assert corrected["alternatives"]["status"] == "NOT_AVAILABLE"
+    assert "Compare biscuits" in corrected["alternatives"]["general_guidance"]
+
+
+
+@pytest.mark.parametrize(
+    ("title", "category", "basis", "serving", "rows", "expected", "ingredients"),
+    [
+        ("Rich Tea Classic Biscuits", "biscuits", "per_100g", None,
+         ("Energy 1934 kJ / 460 kcal", "Total Fat 15.7 g", "Saturates 7.4 g", "Sugars 18.6 g", "Salt 0.81 g"),
+         ("energy_kcal", 460, "kcal"), "Wheat flour, sugar, barley malt extract"),
+        ("Lightly Salted Potato Crisps", "potato chips", "per_100g", None,
+         ("Energy 526 kcal", "Total Fat 31 g", "Saturates 2.5 g", "Total Sugars 0.4 g", "Salt 0.67 g"),
+         ("salt_g", 0.67, "g"), "Potatoes, sunflower oil, rapeseed oil, salt"),
+        ("Excellence Dark Chocolate", "chocolate", "per_100g", None,
+         ("Energy 584 kcal", "Total Fat 46 g", "Saturates 27 g", "Total Sugars 15 g", "Salt 0.02 g"),
+         ("saturated_fat_g", 27, "g"), "Cocoa mass, cocoa butter, demerara sugar"),
+        ("Asian Vegetable Ramen", "instant noodles", "per_serving", "1 package (60 g)",
+         ("Calories 210", "Total Fat 1 g", "Saturated Fat 0 g", "Total Sugars 2 g", "Sodium 490 mg"),
+         ("saturated_fat_g", 0, "g"), "Wheat flour, sea salt, mushroom powder"),
+        ("Original Cheerios Cereal", "breakfast cereals", "per_serving", "39 g",
+         ("Calories 140", "Total Fat 2.5 g", "Saturated Fat 0.5 g", "Total Sugars 2 g", "Sodium 190 mg"),
+         ("sodium_mg", 190, "mg"), "Whole grain oats, corn starch, sugar, salt"),
+        ("Cravendale Semi-Skimmed Milk", "milk", "per_100ml", None,
+         ("Energy 49 kcal", "Total Fat 1.7 g", "Saturates 1 g", "Total Sugars 4.8 g", "Protein 3.6 g"),
+         ("sugar_g", 4.8, "g"), "Milk"),
+        ("Coca-Cola Zero Sugar", "soft drinks", "per_100ml", None,
+         ("Energy 0.3 kcal", "Total Fat 0 g", "Saturates 0 g", "Total Sugars 0 g", "Salt 0.005 g"),
+         ("sugar_g", 0, "g"), "Carbonated water, caramel colour, phosphoric acid, aspartame"),
+        ("Cookie Dough Protein Bar", "protein bars", "per_serving", "1 bar (60 g)",
+         ("Calories 190", "Total Fat 9 g", "Saturated Fat 3 g", "Total Sugars 1 g", "Sodium 220 mg"),
+         ("total_fat_g", 9, "g"), "Milk protein, whey protein, almonds, soy lecithin"),
+    ],
+)
+def test_packaged_food_panel_formats(client, title, category, basis, serving, rows, expected, ingredients):
+    """Render transcribed reference label values, then check OCR against the source values."""
+    headings = {"per_100g": "Per 100 g", "per_100ml": "Per 100 ml", "per_serving": "Per Serving"}
+    lines = [f"Product Name: {title}", f"Ingredients: {ingredients}", "Nutrition Facts"]
+    if serving:
+        lines.append(f"Serving Size: {serving}")
+    lines.extend((headings[basis], *rows))
+    image = Image.new("RGB", (1450, 720), "white")
+    ImageDraw.Draw(image).multiline_text(
+        (30, 25), "\n".join(lines), fill="black", font=ImageFont.load_default(size=35), spacing=16,
+    )
+    content = BytesIO()
+    image.save(content, format="PNG")
+    extracted = client.post("/api/label/extract/label", files={"file": ("panel.png", content.getvalue(), "image/png")})
+    extracted.raise_for_status()
+    label = extracted.json()
+    assert label["basis"] == basis
+    field, value, unit = expected
+    assert (label["nutrients"][field]["value"], label["nutrients"][field]["unit"]) == (value, unit)
+    result = client.post("/api/label/analyze/product", json=label)
+    result.raise_for_status()
+    report = result.json()
+    assert report["product"]["category"] == category
+    assert report["nutrition"]["health_score"]["status"] == "available"
+    assert report["allergen_analysis"]["status"] in {"findings", "no_findings"}
+
+
+
+def test_catalog_identification_requires_the_printed_name_and_brand(client):
+    exact = client.post("/api/label/analyze/product", json={"label_text": "McVitie's Rich Tea Classic"})
+    exact.raise_for_status()
+    result = exact.json()
+    assert result["product"]["identity_source"] == "catalog_exact_label_match"
+    assert result["product"]["category"] == "biscuits"
+    assert result["nutrition"]["health_score"]["score"] is None
+
+    partial = client.post("/api/label/analyze/product", json={"label_text": "Rich Tea Classic"})
+    partial.raise_for_status()
+    assert partial.json()["product"]["identity_source"] is None
+
+    category = client.post("/api/label/analyze/product", json={"label_text": "Tastemaker sachet. Instant noodles."})
+    category.raise_for_status()
+    assert category.json()["product"]["name"] is None
+    assert category.json()["product"]["category"] == "instant noodles"

@@ -97,6 +97,7 @@ export function prepareReviewData(data) {
     "ingredients_text",
     "allergens",
     "may_contain",
+    "cross_contact",
     ...nutrientFields.map(({ name }) => `nutrients.${name}`),
     ...additionalNutrientFields.map(({ name }) => `nutrients.${name}`),
     "name_of_food",
@@ -122,6 +123,7 @@ export function prepareReviewData(data) {
   );
   return {
     productName: data.product_name?.value ?? "",
+    productCategory: data.product_category ?? "",
     brand: data.brand?.value ?? "",
     dietaryDeclaration: data.dietary_declaration?.value ?? "",
     netQuantity: data.net_quantity?.value ?? "",
@@ -156,6 +158,7 @@ export function prepareReviewData(data) {
     ingredientsText: data.ingredients_text ?? "",
     declaredAllergenText: prepareDeclarationText(data.allergens),
     mayContainText: prepareDeclarationText(data.may_contain),
+    crossContactText: prepareDeclarationText(data.cross_contact),
     reviewRequiredFields: Array.isArray(data.review_required_fields)
       ? data.review_required_fields
       : [],
@@ -167,6 +170,7 @@ export function prepareReviewData(data) {
       ingredientsText: data.ingredients_text ?? "",
       declaredAllergenText: prepareDeclarationText(data.allergens),
       mayContainText: prepareDeclarationText(data.may_contain),
+    crossContactText: prepareDeclarationText(data.cross_contact),
       nutrients: Object.fromEntries(
         [...nutrientFields, ...additionalNutrientFields].map(({ name }) => [
           name,

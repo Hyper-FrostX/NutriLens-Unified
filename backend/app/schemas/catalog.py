@@ -1,5 +1,5 @@
 import re
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
@@ -69,6 +69,7 @@ class ProductRead(ORMRead):
     source_url: str | None
     source_license: str | None
     source_updated_at: datetime | None
+    verified_on: date | None = None
     created_at: datetime
     ingredients: list[ProductIngredientRead] = Field(default_factory=list)
     nutrients: list[ProductNutrientRead] = Field(default_factory=list)
@@ -95,6 +96,7 @@ _IMPORT_NUTRIENT_UNITS = {
     "protein": {"g", "mg"},
     "fiber": {"g", "mg"},
     "sodium": {"mg", "g"},
+    "salt": {"g", "mg"},
 }
 _IMPORT_NUTRIENT_ALIASES = {
     "calories": "energy",
@@ -155,6 +157,7 @@ class ProductImportInput(BaseModel):
     source_url: HttpUrl
     source_license: str = Field(min_length=1, max_length=240)
     source_updated_at: datetime | None = None
+    verified_on: date | None = None
 
     @field_validator("product_name", "source_name", "source_product_id", "source_license")
     @classmethod

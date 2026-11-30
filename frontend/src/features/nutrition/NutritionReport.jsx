@@ -28,12 +28,13 @@ function ResultCard({ id, title, icon, note, children }) {
   );
 }
 
-function HealthScore({ score, needsBasis, needsServing }) {
+function HealthScore({ score }) {
   const { score: value, coverage } = getHealthScore(score);
+  const partial = value !== null && score?.coverage === "partial" && score.score_interval;
   const color = value >= 75 ? "var(--ok)" : value >= 45 ? "var(--warn)" : "var(--danger)";
   return (
     <section className="card card--pad-lg label-score" aria-labelledby="health-score-title">
-      {value !== null && (
+      {value !== null && !partial && (
         <div className="health-score-ring" role="img" aria-label={value + " out of 100"}>
           <svg viewBox="0 0 120 120" aria-hidden="true">
             <circle cx="60" cy="60" r="50" fill="none" stroke="var(--line-strong)" strokeWidth="9" />
@@ -50,15 +51,41 @@ function HealthScore({ score, needsBasis, needsServing }) {
         <h2 id="health-score-title">Health Score</h2>
         {value === null && <p className="strong">Score unavailable</p>}
         {coverage && <p className="small muted">{coverage}</p>}
-        {value === null && (
-          <p className="small muted">
-            {needsBasis ? "Confirm the nutrition basis in Edit Detected Values."
-              : needsServing ? "Add the serving size shown on the label."
-                : "Check the sugar, sodium and saturated fat values on the label."}
-          </p>
+        {value === null ? (
+          <p className="small muted">{score?.explanation ?? "Readings are missing. Rescan the nutrition panel or use Edit Detected Values."}</p>
+        ) : (
+          <>
+            {partial
+              ? <p className="strong">Partial estimate · {partial.min}–{partial.max} / 100</p>
+              : <p className="strong small" style={{ color }}>{score.classification ?? "Label score"}</p>}
+            {partial && <p className="small muted">The range shows how much missing nutrient values could change the score.</p>}
+            <p className="small">Higher scores reflect lower amounts of the assessed nutrients on the {getNutritionBasis(score.factors?.[0]?.basis).label.toLowerCase()} basis.</p>
+            {score.missing_categories?.length > 0 && (
+              <p className="small muted">Missing usable values for {score.missing_categories.join(", ")}.</p>
+            )}
+            {score.factors?.length > 0 && (
+              <details className="label-more small">
+                <summary>Nutrient contributions</summary>
+                <ul className="label-result-rows">
+                  {score.factors.map(({ category, nutrient, penalty }) => (
+                    <li key={category}>{nutrient} · {penalty} point deduction</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {score.factors?.some((factor) => factor.source === "derived_from_declared_salt") && (
+              <p className="small muted">Sodium was calculated from the declared salt amount.</p>
+            )}
+          </>
         )}
-        {value !== null && <p className="small">Higher scores reflect lower levels of the assessed nutrients relative to reference amounts.</p>}
-        <p className="small muted">Prototype nutrient-based score.</p>
+        <p className="small muted">Experimental nutritional assessment.</p>
+        {score?.input_quality?.source === "user_reviewed" && <p className="small muted">Uses your reviewed values.</p>}
+        {score?.input_quality?.source === "ocr" && (
+          <p className="small muted">{Number.isFinite(score.input_quality.lowest_scoring_field_confidence)
+            ? "Lowest OCR confidence among scored readings " + Math.round(score.input_quality.lowest_scoring_field_confidence) + "%. Check the amounts against the package."
+            : Number.isFinite(score.input_quality.ocr_word_confidence) ? `OCR word confidence ${Math.round(score.input_quality.ocr_word_confidence)}%. Check the amounts against the package.`
+            : "OCR confidence unavailable. Check the amounts against the package."}</p>
+        )}
       </div>
     </section>
   );
@@ -89,7 +116,8 @@ function NutritionOverview({ nutrition, basis, extraction, product }) {
       note={[basis.label, basis.serving].filter(Boolean).join(" · ")}>
       <dl className="label-metrics">
         {nutritionMetrics.map((metric) => {
-          const amount = printedAmount(primary[metric.name] ?? extraction?.nutrients?.[metric.name]);
+          const amount = printedAmount(primary[metric.name] ?? extraction?.nutrients?.[metric.name])
+            ?? (metric.name === "energy_kcal" ? printedAmount(primary.energy_kj) : null);
           const icon = metric.color === "energy" ? "flame" : metric.color;
           return (
             <div className={"label-metric label-metric--" + metric.color} key={metric.name}>
@@ -209,7 +237,7 @@ function Allergens({ allergens, missingFields, personalized }) {
           ))}
         </div>
       ) : !incomplete && (
-        <p className="small muted">No allergens detected in the available label information.</p>
+        <p className="small muted">No allergens detected in the available label information. Check the full package for allergy warnings.</p>
       )}
       {ingredientEvidence.length > 0 && (
         <details className="label-more">
@@ -219,8 +247,8 @@ function Allergens({ allergens, missingFields, personalized }) {
           </ul>
         </details>
       )}
-      {incomplete && <p className="small muted">{visible.length ? "Allergen assessment is incomplete."
-        : "Allergen assessment is unavailable from the readable label information."}</p>}
+      {incomplete && <p className="small muted">{visible.length ? "The ingredient list is incomplete or unreadable."
+        : "There is too little readable ingredient or allergen information to assess this product."} Add a clear photo or use Edit Detected Values.</p>}
       <PersonalizedFindings findings={personalized} />
     </ResultCard>
   );
@@ -290,28 +318,50 @@ function FlaggedIngredients({ ingredients, additives, personalized }) {
 function HealthierAlternatives({ alternatives }) {
   const products = getHealthierAlternatives(alternatives);
   return (
-    <ResultCard id="healthier-alternatives-title" title="Healthier Alternatives" icon="sparkle">
+    <ResultCard id="healthier-alternatives-title" title="Healthier Alternatives" icon="sparkle"
+      note={alternatives?.category ? alternatives.category.charAt(0).toUpperCase() + alternatives.category.slice(1) : null}>
       {products.length ? (
         <ul className="label-alternatives">
-          {products.map(({ name, brand, image, advantages, tradeoffs, reason }, index) => {
-            const best = advantages[0];
-            return (
-              <li className="label-finding stack stack--xs" key={name + index}>
-                {image && <img className="label-alternative-image" src={image} alt="" loading="lazy" />}
-                <h3 className="small">{name}</h3>
-                {brand && <p className="small muted">{brand}</p>}
-                <p className="strong small label-advantage">{best.direction} {best.label.toLowerCase()}</p>
-                <p className="small muted num">{best.values} {best.basis}</p>
-                {reason && <p className="small muted">{reason}</p>}
-                {tradeoffs.length > 0 && (
-                  <p className="small muted">Trade-off: {tradeoffs[0].direction.toLowerCase()} {tradeoffs[0].label.toLowerCase()} ({tradeoffs[0].values} {tradeoffs[0].basis}).</p>
-                )}
-              </li>
-            );
-          })}
+          {products.map(({ name, brand, image, advantages, tradeoffs, source, fromHistory, needsReview, allergenEvidenceIncomplete }, index) => (
+            <li className="label-finding stack stack--xs" key={name + index}>
+              {image && <img className="label-alternative-image" src={image} alt="" loading="lazy" />}
+              <h3 className="small">{name}</h3>
+              {brand && <p className="small muted">{brand}</p>}
+              <ul className="label-result-rows">
+                {advantages.slice(0, 3).map(({ label, direction, values, basis }) => (
+                  <li key={label} className="small">
+                    <strong className="label-advantage">{direction} {label.toLowerCase()}</strong>
+                    <span className="muted num"> · {values} {basis}</span>
+                  </li>
+                ))}
+              </ul>
+              {tradeoffs.length > 0 && (
+                <details className="label-more small">
+                  <summary>Nutritional trade-offs</summary>
+                  <ul className="label-result-rows">
+                    {tradeoffs.map(({ label, direction, values, basis }) => (
+                      <li key={label}>{direction} {label.toLowerCase()} · {values} {basis}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {needsReview && <p className="small muted">Review the package against your allergy and dietary preferences.</p>}
+              {allergenEvidenceIncomplete && <p className="small muted">Allergen information for this reference label is incomplete.</p>}
+              {fromHistory && <p className="small muted">From your reviewed scan history</p>}
+              {source && <a className="small" href={source.source_url} target="_blank" rel="noreferrer">
+                Label source · {source.source_name}
+              </a>}
+            </li>
+          ))}
         </ul>
       ) : (
-        <p className="small muted label-empty">No comparable alternatives are available for this label yet.</p>
+        <div className="stack stack--xs">
+          <p className="small muted">{alternatives?.reason ?? "No comparable product labels are available."}</p>
+          {alternatives?.general_guidance && <>
+            <h3 className="small">General healthier choices</h3>
+            <p className="small muted">{alternatives.general_guidance}</p>
+          </>}
+        </div>
       )}
     </ResultCard>
   );
@@ -328,7 +378,7 @@ export default function NutritionReport({ analysisResult, servingSize, extractio
     .some((check) => check.factor === factor));
   return (
     <div className="stack label-report" ref={resultSectionRef} tabIndex={-1} aria-label="Label analysis results">
-      <HealthScore score={nutrition.health_score} needsBasis={!nutrition.basis} needsServing={nutrition.basis === "per_serving" && !basis.serving} />
+      <HealthScore score={nutrition.health_score} />
       <NutritionOverview nutrition={nutrition} basis={basis} extraction={extraction} product={analysisResult.product_overview} />
       <ExcessNutrients nutrition={nutrition} basis={basis} personalized={nutrientChecks} />
       <Allergens allergens={analysisResult.allergen_analysis} missingFields={analysisResult.limitations?.missing_fields}

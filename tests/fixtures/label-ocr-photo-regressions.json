@@ -1,0 +1,243 @@
+[
+  {
+    "image": "chips.jpg",
+    "product": "Lay's Magic Masala",
+    "basis": "per_100g",
+    "nutrients": {
+      "energy_kcal": [
+        555,
+        "kcal"
+      ],
+      "total_fat_g": [
+        35.7,
+        "g"
+      ],
+      "saturated_fat_g": [
+        14.1,
+        "g"
+      ],
+      "sugar_g": [
+        1,
+        "g"
+      ],
+      "sodium_mg": [
+        815,
+        "mg"
+      ]
+    },
+    "category": "potato chips"
+  },
+  {
+    "image": "milk.png",
+    "product": "Amul Taaza milk",
+    "basis": "per_100ml",
+    "nutrients": {
+      "energy_kcal": [
+        62,
+        "kcal"
+      ],
+      "saturated_fat_g": [
+        2.1,
+        "g"
+      ],
+      "sugar_g": [
+        4.7,
+        "g"
+      ],
+      "added_sugar_g": [
+        0,
+        "g"
+      ],
+      "sodium_mg": [
+        40,
+        "mg"
+      ]
+    },
+    "category": "milk"
+  },
+  {
+    "image": "noodles-india.png",
+    "product": "Maggi Instant Noodles",
+    "basis": "per_100g",
+    "nutrients": {
+      "energy_kcal": [
+        384,
+        "kcal"
+      ],
+      "protein_g": [
+        8.2,
+        "g"
+      ],
+      "carbohydrates_g": [
+        59.6,
+        "g"
+      ],
+      "saturated_fat_g": [
+        8.2,
+        "g"
+      ],
+      "sugar_g": [
+        1.8,
+        "g"
+      ]
+    },
+    "category": "instant noodles",
+    "allergens": [
+      "dairy",
+      "gluten",
+      "soy",
+      "tree nuts",
+      "wheat"
+    ]
+  },
+  {
+    "image": "noodles-rotated.png",
+    "product": "Maggi Instant Noodles",
+    "basis": "per_100g",
+    "nutrients": {
+      "protein_g": [
+        8.2,
+        "g"
+      ],
+      "carbohydrates_g": [
+        59.6,
+        "g"
+      ],
+      "saturated_fat_g": [
+        8.2,
+        "g"
+      ],
+      "sugar_g": [
+        1.8,
+        "g"
+      ]
+    }
+  },
+  {
+    "image": "noodles-low-contrast.png",
+    "product": "Maggi Instant Noodles",
+    "basis": "per_100g",
+    "nutrients": {
+      "saturated_fat_g": [
+        8.2,
+        "g"
+      ],
+      "sugar_g": [
+        1.8,
+        "g"
+      ]
+    }
+  },
+  {
+    "image": "biscuit.jpg",
+    "product": "Britannia Vita Marie Biscuits",
+    "basis": "per_100g",
+    "nutrients": {
+      "energy_kcal": [
+        448,
+        "kcal"
+      ],
+      "total_fat_g": [
+        11.7,
+        "g"
+      ],
+      "saturated_fat_g": [
+        5.7,
+        "g"
+      ],
+      "carbohydrates_g": [
+        78,
+        "g"
+      ]
+    },
+    "category": "biscuits"
+  },
+  {
+    "image": "chocolate.jpg",
+    "product": "Cadbury Dairy Milk Chocolate",
+    "basis": "per_100g",
+    "nutrients": {
+      "energy_kcal": [
+        531,
+        "kcal"
+      ],
+      "total_fat_g": [
+        29,
+        "g"
+      ],
+      "saturated_fat_g": [
+        19.6,
+        "g"
+      ],
+      "added_sugar_g": [
+        47.4,
+        "g"
+      ],
+      "sodium_mg": [
+        129,
+        "mg"
+      ]
+    },
+    "category": "chocolate",
+    "allergens": [
+      "dairy",
+      "soy",
+      "tree nuts",
+      "wheat",
+      "gluten"
+    ]
+  },
+  {
+    "image": "juice.jpg",
+    "product": "Real Mango Juice",
+    "basis": "per_100ml",
+    "nutrients": {
+      "energy_kcal": [
+        57,
+        "kcal"
+      ],
+      "sugar_g": [
+        14.3,
+        "g"
+      ],
+      "sodium_mg": [
+        6,
+        "mg"
+      ]
+    },
+    "category": "juice"
+  },
+  {
+    "image": "synthetic-exif.jpg",
+    "product": "Crunchy Wheat Biscuits",
+    "basis": "per_100g",
+    "nutrients": {
+      "sugar_g": [
+        28,
+        "g"
+      ],
+      "sodium_mg": [
+        820,
+        "mg"
+      ],
+      "saturated_fat_g": [
+        11,
+        "g"
+      ]
+    },
+    "category": "biscuits",
+    "allergens": [
+      "dairy",
+      "gluten",
+      "wheat"
+    ],
+    "ingredients": [
+      "wheat flour",
+      "sugar",
+      "palm oil",
+      "milk solids",
+      "salt",
+      "emulsifier (INS 322)"
+    ]
+  }
+]

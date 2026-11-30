@@ -55,6 +55,7 @@ function buildQuestionContext(input, report, options) {
     ingredients_text: limitText(input.ingredients_text, 2_000),
     allergens: compactValue(input.allergens, options),
     may_contain: compactValue(input.may_contain, options),
+    cross_contact: compactValue(input.cross_contact, options),
     label_text: limitText(input.label_text, 2_000),
     corrections_confirmed: Boolean(input.corrections_confirmed),
     symbol_review: input.symbol_review,

@@ -76,7 +76,9 @@ class ProductAnalysisInput(PersonalizedAnalysisInput):
             if isinstance(data.get(name), dict):
                 data[name] = data[name].get("value")
         if isinstance(data.get("validation"), dict):
-            data.setdefault("extraction_metadata", {"validation": data["validation"]})
+            data.setdefault("extraction_metadata", {
+                key: data[key] for key in ("validation", "processing", "ocr_quality") if isinstance(data.get(key), dict)
+            })
         if "additional_nutrients" not in data and isinstance(data.get("nutrients"), dict):
             primary = {"sugar_g", "added_sugar_g", "sodium_mg", "saturated_fat_g"}
             data["additional_nutrients"] = {

@@ -13,10 +13,12 @@ from pytesseract import Output, TesseractError, TesseractNotFoundError
 from app.services.image_intelligence import (
     ImageVariant,
     create_preprocessed_variants,
+    detail_ocr_variant,
     detect_food_symbols,
+    printed_panel_variants,
     suppress_table_rules,
 )
-from app.services.label_parser import _field, parse_label_text
+from app.services.label_parser import _field, nutrition_column_rank, parse_label_text
 from app.services.nutrition_table_ocr import read_table, table_regions
 
 ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
@@ -160,7 +162,7 @@ _REGION_PATTERNS = {
         r"saturated\s+fat|trans\s+fat|sugars?|sodium|salt|per\s*100\s*(?:g|ml))\b",
         re.IGNORECASE,
     ),
-    "allergen": re.compile(r"\b(?:allergens?|contains|may\s+contain)\b", re.IGNORECASE),
+    "allergen": re.compile(r"\b(?:allergens?|contains|may\s+contain|shared\s+equipment|cross[- ](?:contact|contamination)|(?:facility|factory|equipment)\s+that)\b", re.IGNORECASE),
     "fssai_license": re.compile(r"\bfssai\b", re.IGNORECASE),
     "date_markings": re.compile(
         r"\b(?:mfg|mfd|manufactur|pkd|packed\s+on|best\s*before|expiry|exp\.?|use\s*by)\b",
@@ -187,6 +189,7 @@ _FIELD_REGION = {
     "ingredients": "ingredients",
     "allergens": "allergen",
     "may_contain": "allergen",
+    "cross_contact": "allergen",
     "fssai_license_number": "fssai_license",
     "nutrients": "nutrition",
 }
@@ -486,7 +489,7 @@ def _field_metadata(parsed: dict, lines: list[dict], regions: list[dict]) -> lis
                 "ingredient"
                 if field_name in {"ingredients", "ingredients_text"}
                 else "allergen"
-                if field_name in {"allergens", "may_contain"}
+                if field_name in {"allergens", "may_contain", "cross_contact"}
                 else "license"
                 if field_name == "fssai_license_number"
                 else "nutrition"
@@ -629,7 +632,7 @@ def _label_coverage(parsed: dict) -> int:
     return (
         sum(item["value"] is not None for item in parsed["nutrients"].values())
         + sum(bool(fields[name]["value"]) for name in (
-            "product_name", "ingredients", "allergens", "may_contain", "fssai_license_number",
+            "product_name", "ingredients", "allergens", "may_contain", "cross_contact", "fssai_license_number",
         ))
         + 2 * bool(parsed["basis"])
     )
@@ -637,7 +640,7 @@ def _label_coverage(parsed: dict) -> int:
 
 def _product_title(lines: list[dict], height: int) -> dict | None:
     """Recognize a prominent product heading when a label panel corroborates it."""
-    if len(lines) < 3:
+    if not lines:
         return None
     heading = min(lines, key=lambda line: line["processed_coordinates"]["y"])
     text = heading["text"].strip()
@@ -648,12 +651,12 @@ def _product_title(lines: list[dict], height: int) -> dict | None:
         and re.fullmatch(r"[^\W\d_][\w &'’().-]+", text)
         and not re.match(r"(?:high|low|made|with|no|now|contains|natural)\b", text, re.I)
         and not any(pattern.search(text) for pattern in _REGION_PATTERNS.values())
-        and re.search(r"\b(?:biscuits?|cookies?|crisps?|chips?|noodles?|chocolate|cereal|milk|yogurt|juice|drink|protein powder|crackers?|namkeen|mixture|bars?)\b", text, re.I)
+        and re.search(r"\b(?:biscuits?|cookies?|crisps?|chips?|noodles?|ramen|chocolate|cereals?|milk|yogurt|juice|drinks?|soda|cola|protein powder|crackers?|namkeen|mixture|bars?)\b", text, re.I)
     ):
         return None
     body = [line["processed_coordinates"]["height"] for line in lines if line is not heading]
     prominence = 1.05 if text.isupper() else 1.2
-    if box["height"] < prominence * float(np.median(body)):
+    if body and box["height"] < prominence * float(np.median(body)):
         return None
     return _field(text, source_text=text)
 
@@ -737,6 +740,8 @@ def extract_image_data(image_bytes: bytes) -> dict:
         if best["coverage"] < 8:
             read_pass(variants[0], 11)
             read_pass(variants[0], 3)
+            if best["parsed"]["basis"] and min(source_size) >= 600:
+                read_pass(variants[0], 4)
             best = max(passes, key=lambda result: result["rank"])
 
         if sum(item["value"] is not None for item in best["parsed"]["nutrients"].values()) < 7:
@@ -746,18 +751,42 @@ def extract_image_data(image_bytes: bytes) -> dict:
                 read_pass(ImageVariant(without_rules, "table_rules_suppressed", original.source_to_processed, 0, False), 6)
                 best = max(passes, key=lambda result: result["rank"])
 
+        detail = None
+        if best["coverage"] < 8:
+            detail = detail_ocr_variant(normalized)
+            if detail is not None:
+                read_pass(detail, 6)
+                best = max(passes, key=lambda result: result["rank"])
+
         rotation = 0
-        if best["coverage"] < 3 or best["sideways"]:
+        if best["coverage"] < 3 or best["sideways"] or (best["confidence"] or 0) < 55:
             for angle in (90, 180, 270):
-                read_pass(_quarter_turn(variants[0], angle), 11, angle)
+                rotated = _quarter_turn(variants[0], angle)
+                sparse = read_pass(rotated, 11, angle)
+                if sparse["coverage"] >= 2:
+                    read_pass(rotated, 6, angle)
+                elif detail is not None and angle in (90, 270) and min(source_size) >= 320:
+                    read_pass(_quarter_turn(detail, angle), 11, angle)
             winner = max(passes, key=lambda result: result["rank"])
             if winner["rotation"] and winner["coverage"] >= max(
                 2, best["coverage"] - 1 if best["sideways"] else best["coverage"] + 1
             ):
                 rotation = winner["rotation"]
-                read_pass(winner["variant"], 6, rotation)
                 best = max((entry for entry in passes if entry["rotation"] == rotation),
                            key=lambda result: result["rank"])
+
+        if best["coverage"] < 8 and len(passes) >= 2:
+            for panel in printed_panel_variants(normalized):
+                result = read_pass(panel, 6)
+                parsed_panel = result["parsed"]
+                scoring, has_amount, _, count = nutrition_column_rank(
+                    parsed_panel["basis"], parsed_panel["nutrients"], parsed_panel["serving_size_text"]
+                )
+                if result["confidence"] and result["confidence"] >= 62 and has_amount and count >= 3:
+                    if parsed_panel["basis"] and result["rank"] > best["rank"]:
+                        best, rotation = result, 0
+                    if scoring >= 2 and count >= 6:
+                        break
 
         variant = best["variant"]
         height, width = variant.image.shape[:2]
@@ -768,7 +797,7 @@ def extract_image_data(image_bytes: bytes) -> dict:
         accepted = best["parsed"]
         evidence = list(best["lines"])
         ingredient_replacement = None
-        if not accepted["product_name"]["value"] and (accepted["basis"] or accepted["ingredients"]):
+        if not accepted["product_name"]["value"]:
             title = _product_title(evidence, height)
             if title:
                 accepted["product_name"] = title
@@ -816,6 +845,22 @@ def extract_image_data(image_bytes: bytes) -> dict:
                             accepted["extracted_fields"][field] = parsed_ingredients["extracted_fields"][field]
                         evidence.extend(lines)
 
+        recovered_text = []
+        for key in ("allergens", "may_contain", "cross_contact"):
+            if accepted[key]["value"]:
+                continue
+            candidates = [
+                entry for entry in passes
+                if entry["rotation"] == rotation and not entry["sideways"]
+                and (entry["confidence"] or 0) >= 70 and entry["parsed"][key]["value"]
+            ]
+            readings = {tuple(value.casefold() for value in entry["parsed"][key]["value"]) for entry in candidates}
+            if len(readings) == 1:
+                candidate = max(candidates, key=lambda entry: entry["rank"])
+                accepted[key] = accepted["extracted_fields"][key] = candidate["parsed"][key]
+                recovered_text.append(accepted[key]["source_text"])
+                evidence.extend(candidate["lines"])
+
         def read_column(column, offset, numeric_method=None):
             xscale = 4 if numeric_method else 3
             enlarged = cv2.resize(column, None, fx=xscale, fy=3, interpolation=cv2.INTER_CUBIC)
@@ -846,21 +891,44 @@ def extract_image_data(image_bytes: bytes) -> dict:
         grids = []
         table_only = False
         nutrient_count = sum(field["value"] is not None for field in accepted["nutrients"].values())
-        if nutrient_count < 8:
+        if nutrient_count < 8 or nutrition_column_rank(accepted["basis"], accepted["nutrients"], accepted["serving_size_text"])[0] < 2:
             grid_source = (
                 variants[0] if max(source_size) > MAX_OCR_IMAGE_DIMENSION else
                 ImageVariant(np.asarray(normalized), "nutrition_grid", np.eye(3), 0, False)
             )
+            if detail is not None and max(source_size) <= 400:
+                grid_source = detail
             turns = [rotation]
             if best["coverage"] < 3:
                 turns.extend(angle for angle in (90, 270, 180, 0) if angle != rotation)
-            for angle in turns:
-                grid_variant = _quarter_turn(grid_source, angle)
+            grid_trials = [(angle, grid_source) for angle in turns]
+            if nutrient_count < 4:
+                # Alternate geometry can expose a grid lost to low contrast
+                # or a slanted panel. Keep numeric pixels derived from the
+                # original image even when the detection mask is thresholded.
+                grid_trials.extend((rotation, alternate) for alternate in reversed(variants[1:]))
+            for angle, geometry in grid_trials:
+                grid_variant = _quarter_turn(geometry, angle)
                 trial_grids = table_regions(grid_variant.image)
-                if angle == rotation:
+                if angle == rotation and len(trial_grids) > len(grids):
                     grids = trial_grids
+                if not trial_grids:
+                    continue
+                if geometry is grid_source:
+                    grids_to_read = trial_grids
+                else:
+                    original_gray = cv2.cvtColor(np.asarray(normalized), cv2.COLOR_RGB2GRAY)
+                    gray = cv2.warpPerspective(
+                        original_gray, grid_variant.source_to_processed,
+                        (grid_variant.image.shape[1], grid_variant.image.shape[0]),
+                        flags=cv2.INTER_CUBIC, borderValue=255,
+                    )
+                    grids_to_read = [
+                        (crop, edges, (x, y), rows, gray[y:y+crop.shape[0], x:x+crop.shape[1]])
+                        for crop, edges, (x, y), rows, _ in trial_grids
+                    ]
                 tables = [
-                    (table, grid) for grid in trial_grids
+                    (table, grid) for grid in grids_to_read
                     if (table := read_table(*grid[:3], grid[4], read_column)) is not None
                 ]
                 # Separate complete grids can describe different products or
@@ -868,7 +936,9 @@ def extract_image_data(image_bytes: bytes) -> dict:
                 if len(tables) != 1:
                     continue
                 (parsed_table, table_text, table_lines), grid = tables[0]
-                if sum(field["value"] is not None for field in parsed_table["nutrients"].values()) <= nutrient_count:
+                if nutrition_column_rank(parsed_table["basis"], parsed_table["nutrients"], accepted["serving_size_text"]) <= (
+                    nutrition_column_rank(accepted["basis"], accepted["nutrients"], accepted["serving_size_text"])
+                ):
                     continue
                 for field in ("basis", "nutrients"):
                     accepted[field] = parsed_table[field]
@@ -895,7 +965,7 @@ def extract_image_data(image_bytes: bytes) -> dict:
                 }]
                 break
 
-        ocr_text = best["text"]
+        ocr_text = "\n".join(dict.fromkeys([best["text"], *recovered_text]))
         if ingredient_replacement:
             ocr_text = ocr_text.replace(*ingredient_replacement, 1)
         if table_only:
@@ -939,6 +1009,8 @@ def extract_image_data(image_bytes: bytes) -> dict:
                 item = accepted["nutrients"][name.split(".", 1)[1]]
                 if item["value"] is not None:
                     item.update(detected_value=item["value"], value=None, issue="low_confidence")
+            elif name in {"allergens", "may_contain", "cross_contact"}:
+                accepted[name]["value"] = None
             elif name in {"ingredients", "ingredients_text"}:
                 for key in ("ingredients", "ingredients_text"):
                     accepted[key] = None

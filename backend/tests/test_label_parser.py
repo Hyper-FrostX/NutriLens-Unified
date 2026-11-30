@@ -3,6 +3,17 @@ import pytest
 from app.services.label_parser import parse_label_text
 
 
+@pytest.mark.parametrize("text", [
+    "Per serving\nServing Size\n12 Cookies (56 g)\nCalories 260",
+    "Per serving\nServing Size 12 Cookies (56 g)\nCalories 260",
+    "Per serving\nServing size printed beside calories\n12 Cookies (56 g)\nCalories 260",
+])
+def test_parser_extracts_split_and_inline_cookie_serving_sizes(text):
+    result = parse_label_text(text)
+    assert result["serving_size_text"] == "12 Cookies (56 g)"
+    assert result["extracted_fields"]["serving_size_text"]["unit"] == "g"
+
+
 @pytest.mark.parametrize(("header", "total", "sodium"), [
     ("Per 100 g | Per serving | % RDA per serving", "12.5 3.1 12.5%", "820 205 10%"),
     ("Per serving | Per 100 g | % RDA", "3.1 12.5 12.5%", "205 820 10%"),
@@ -106,6 +117,7 @@ def test_parser_marks_all_extracted_nutrients_for_review_without_confidence():
         "ingredients",
         "allergens",
         "may_contain",
+        "cross_contact",
         "fssai_license_number",
     ]
 
@@ -401,7 +413,7 @@ def test_parser_extracts_allergen_and_may_contain_declarations():
     assert result["allergens"]["value"] == ["wheat", "soy"]
     assert result["may_contain"]["value"] == ["nuts"]
     assert result["allergens"]["source_text"].startswith("Allergen Advice:")
-    assert result["may_contain"]["source_text"].startswith("Allergen Advice:")
+    assert result["may_contain"]["source_text"] == "may contain traces of nuts"
     assert result["ingredients"] == [
         "oats",
         "spice mix (cumin, pepper (black))",
@@ -484,3 +496,46 @@ def test_parser_handles_empty_or_unstructured_ocr_without_inventing_values(text)
         field["needs_review"]
         for field in result["extracted_fields"]["nutrients"].values()
     )
+
+
+
+def test_multiple_bases_and_dual_unit_energy_columns():
+    label = parse_label_text(
+        "Nutrition Information\nServing Size: 25 g\nPer 100 g | Per Serving\n"
+        "Energy 1,900 kJ / 454 kcal 475 kJ / 113 kcal\n"
+        "Sugars 12,5 g 3,1 g\nSodium 0.4 g 0.1 g\n"
+        "Saturated Fat 1.0 g 0 g\n"
+    )
+    columns = {item["basis"]: item["nutrients"] for item in label["nutrition_columns"]}
+    assert label["basis"] == "per_100g"
+    assert columns["per_100g"]["energy_kcal"]["value"] == 454
+    assert columns["per_serving"]["energy_kj"]["value"] == 475
+    assert columns["per_100g"]["sugar_g"]["value"] == 12.5
+    assert columns["per_100g"]["sodium_mg"]["unit"] == "g"
+    assert columns["per_serving"]["saturated_fat_g"]["value"] == 0
+
+
+def test_inline_and_wrapped_allergen_and_cross_contact_declarations():
+    label = parse_label_text(
+        "Ingredients: wheat flour, sugar, ghee. Contains: wheat,\n"
+        "milk and sesame. May also contain traces of soy.\n"
+        "Manufactured in a facility that also processes peanuts and eggs."
+    )
+    assert label["ingredients"] == ["wheat flour", "sugar", "ghee."]
+    assert label["allergens"]["value"] == ["wheat", "milk and sesame"]
+    assert label["may_contain"]["value"] == ["soy"]
+    assert label["cross_contact"]["value"] == ["peanuts and eggs"]
+
+
+
+def test_inline_compact_nutrition_drops_reference_percentages():
+    parsed = parse_label_text(
+        "Nutrition Information (Per 100 g): Energy 531 kcal Protein 7.9 g Total Sugars 57.1 g\n"
+        "Added sugars 47.4 g Total Fat 29 g Saturated Fat 19.6 g Sodium 129 mg % RDA per serve\n"
+        "Added sugars 17% Sodium 1%"
+    )
+    nutrients = parsed["nutrients"]
+    assert parsed["basis"] == "per_100g"
+    assert nutrients["energy_kcal"]["value"] == 531
+    assert nutrients["saturated_fat_g"]["value"] == 19.6
+    assert nutrients["sodium_mg"]["value"] == 129

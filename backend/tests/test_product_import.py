@@ -2,6 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.models import Product
+from app.repositories.product_repository import ProductRepository
 from app.schemas.catalog import ProductImportInput
 from app.schemas.product_analysis import ProductAnalysisInput
 from app.services.product_analysis import _report_alternatives
@@ -188,3 +189,17 @@ def test_product_import_flags_same_name_without_reliable_identity_for_review(
 def test_product_import_rejects_invalid_provenance_or_nutrition(overrides):
     with pytest.raises(ValidationError):
         _import_data(**overrides)
+
+
+
+def test_bundled_reference_catalog_initializes_idempotently(db_session):
+    from app.data.reference_products import REFERENCE_PRODUCTS
+    from app.services.product_import import seed_reference_products
+
+    assert seed_reference_products(db_session) == len(REFERENCE_PRODUCTS) >= 100
+    assert seed_reference_products(db_session) == 0
+    catalog = ProductRepository.list_with_nutrients(db_session)
+    assert len(catalog) == len(REFERENCE_PRODUCTS)
+    assert all(item.source_url and item.nutrients for item in catalog)
+    assert len({item.category for item in catalog}) >= 10
+    assert sum(item.verified_on is not None for item in catalog) >= 90

@@ -280,7 +280,7 @@ def test_product_alternatives_use_only_matching_stored_nutrients():
     from app.services.product_analysis import _report_alternatives
 
     data = ProductAnalysisInput(
-        product_name="Current bar",
+        product_name="Current protein bar",
         basis="per_100g",
         sugar_g=20,
         sugar_unit="g",
@@ -294,6 +294,8 @@ def test_product_alternatives_use_only_matching_stored_nutrients():
                 "product_name": "Stored bar",
                 "input": {
                     "product_name": "Stored bar",
+                    "product_category": "protein bars",
+                    "corrections_confirmed": True,
                     "basis": "per_100g",
                     "sugar_g": 10,
                     "sugar_unit": "g",
@@ -305,6 +307,8 @@ def test_product_alternatives_use_only_matching_stored_nutrients():
                 "product_name": "Noncomparable",
                 "input": {
                     "product_name": "Noncomparable",
+                    "product_category": "protein bars",
+                    "corrections_confirmed": True,
                     "basis": "per_100ml",
                     "sugar_g": 1,
                     "sugar_unit": "g",

@@ -42,9 +42,10 @@ test("keeps declared, ingredient-derived and precautionary allergens separate", 
   const findings = getAllergenFindings({
     declared_allergens: { label_text: ["Contains milk"] },
     ingredient_matches: [{ allergen: "Wheat" }, { allergen: "Wheat" }],
+    cross_contact: { label_text: ["Eggs"] },
     may_contain: { label_text: ["Peanuts"] },
   }, ["ingredients"]);
-  assert.deepEqual(findings.groups.map((group) => group.values), [["Contains milk"], ["Wheat"], ["Peanuts"]]);
+  assert.deepEqual(findings.groups.map((group) => group.values), [["Contains milk"], ["Wheat"], ["Peanuts"], ["Eggs"]]);
   assert.equal(findings.incomplete, true);
   assert.equal(getAllergenFindings(null).incomplete, true);
 });

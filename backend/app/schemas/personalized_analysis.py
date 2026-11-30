@@ -49,6 +49,7 @@ class PersonalizedAnalysisInput(BaseModel):
     ingredients: list[str] | None = Field(default=None, max_length=500)
     allergens: list[str] | None = Field(default=None, max_length=100)
     may_contain: list[str] | None = Field(default=None, max_length=100)
+    cross_contact: list[str] | None = Field(default=None, max_length=100)
     nutrients: dict[str, Any] | None = None
     extracted_fields: dict[str, Any] | None = None
     food_suggestions: list[dict[str, Any]] | None = None
@@ -76,7 +77,7 @@ class PersonalizedAnalysisInput(BaseModel):
             if key in data:
                 data[key] = _field_value(data[key])
 
-        for key in ("allergens", "may_contain"):
+        for key in ("allergens", "may_contain", "cross_contact"):
             if key in data:
                 data[key] = _as_declaration_list(data[key])
 
@@ -107,7 +108,7 @@ class PersonalizedAnalysisInput(BaseModel):
             for item in self.ingredients
         ):
             raise ValueError("Ingredient entries must be non-empty text.")
-        for declaration_name in ("allergens", "may_contain"):
+        for declaration_name in ("allergens", "may_contain", "cross_contact"):
             declarations = getattr(self, declaration_name)
             if declarations is not None and any(
                 not isinstance(item, str) or not item.strip()

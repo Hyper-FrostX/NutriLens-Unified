@@ -583,7 +583,10 @@ def standalone_recognition_threshold() -> float:
         classifier.unrecognized_threshold
         if classifier.confidence_calibrated else settings.unrecognized_threshold
     )
-    return max(checkpoint_threshold, settings.standalone_min_confidence)
+    # Keep the calibrated unknown-class threshold, but require enough confidence
+    # to support a standalone dish name. This avoids names from weak guesses while
+    # preserving supported predictions above the low-confidence boundary.
+    return max(checkpoint_threshold, settings.low_confidence_threshold)
 
 
 def _bbox_overlap_fraction(first: dict[str, float], second: dict[str, float]) -> float:
@@ -867,7 +870,21 @@ def scan_image(
     clock = time.perf_counter()
 
     if single_dish:
-        prediction = classifier.predict_crop(image, coarse_label="mixed_dish", area_frac=1.0, top_k=5)
+        focused_crop = image
+        if measured:
+            largest = max(
+                measured,
+                key=lambda row: float(row["area_cm2"]) if row.get("area_cm2") is not None else 0.0,
+            )
+            candidate_crop = largest.get("crop")
+            if candidate_crop is not None:
+                focused_crop = candidate_crop
+        prediction = classifier.predict_crop(
+            focused_crop,
+            coarse_label="mixed_dish",
+            area_frac=1.0,
+            top_k=5,
+        )
         if prediction.confidence < standalone_recognition_threshold():
             raise NoFoodDetectedError(
                 "Couldn't reliably identify a supported single dish. Try a clearer photo "

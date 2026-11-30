@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Product, ProductNutrient
@@ -92,6 +93,7 @@ def import_product_record(
     product.source_url = str(data.source_url)
     product.source_license = data.source_license
     product.source_updated_at = data.source_updated_at
+    product.verified_on = data.verified_on
     session.flush()
 
     session.execute(
@@ -112,3 +114,38 @@ def import_product_record(
     )
     session.flush()
     return ProductImportResult(product=product, status=status)
+
+
+
+def seed_reference_products(session: Session) -> int:
+    """Insert the bundled labels while retaining existing product records."""
+    from app.data.reference_products import REFERENCE_PRODUCTS
+
+    sources = {item.source_name for item in REFERENCE_PRODUCTS}
+    existing = {
+        (product.source_name, product.source_product_id): product
+        for product in session.scalars(select(Product).where(Product.source_name.in_(sources)))
+    }
+    inserted = 0
+    for record in REFERENCE_PRODUCTS:
+        previous = existing.get((record.source_name, record.source_product_id))
+        if previous is not None:
+            if previous.verified_on is None:
+                previous.verified_on = record.verified_on
+            continue
+        try:
+            with session.begin_nested():
+                import_product_record(session, record)
+        except ProductImportConflict:
+            # The database may already contain a separately imported version of this label.
+            continue
+        except IntegrityError:
+            if session.scalar(select(Product.id).where(
+                Product.source_name == record.source_name,
+                Product.source_product_id == record.source_product_id,
+            )) is None:
+                raise
+            continue
+        inserted += 1
+    session.commit()
+    return inserted

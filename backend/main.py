@@ -367,7 +367,7 @@ def product_analysis_endpoint(
             user_id=current_user.id,
             data=AnalysisReportCreate(
                 health_score=score["score"]
-                if score["status"] == "available"
+                if score["status"] == "available" and score.get("coverage") != "partial"
                 else None,
                 analysis_data={
                     "product_report": result,

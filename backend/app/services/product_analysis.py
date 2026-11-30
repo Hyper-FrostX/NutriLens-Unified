@@ -9,16 +9,33 @@ from app.schemas.product_analysis import ProductAnalysisInput
 from app.services.additive_detector import detect_additives
 from app.services.food_scoring import build_food_scores
 from app.services.ingredient_analysis import (
+    contains_exact_phrase,
     match_allergen_text,
 )
 from app.services.label_analysis import analyze_label
-from app.services.label_parser import split_ingredients_text
+from app.services.label_parser import (
+    _extract_allergen_declarations,
+    _extract_ingredients,
+    label_text_lines,
+    split_ingredients_text,
+)
+from app.services.nutrition import DAILY_REFERENCE_LIMITS
 from app.services.nutrition_intelligence import (
     _convert_unit,
     build_nutrition_intelligence,
+    sodium_from_salt,
 )
-from app.services.personalized_analysis import analyze_personalized_label
+from app.services.personalized_analysis import (
+    analyze_personalized_label,
+    profile_factors,
+)
 from app.services.personalized_suitability import evaluate_product_suitability
+from app.services.product_categories import (
+    comparison_guidance,
+    comparison_style,
+    identify_product_category,
+    match_catalog_identity,
+)
 
 _COMPARISON_NUTRIENTS = {
     "energy": ("energy_kcal", "lower"),
@@ -28,6 +45,9 @@ _COMPARISON_NUTRIENTS = {
     "total_sugar": ("sugar_g", "lower"),
     "added_sugar": ("added_sugar_g", "lower"),
     "sodium": ("sodium_mg", "lower"),
+    "salt": ("salt_g", "lower"),
+    "total_fat": ("total_fat_g", "lower"),
+    "carbohydrates": ("carbohydrates_g", "lower"),
     "saturated_fat": ("saturated_fat_g", "lower"),
     "trans_fat": ("trans_fat_g", "lower"),
     "fiber": ("fiber_g", "higher"),
@@ -128,6 +148,7 @@ def _catalog_product_analysis_input(product, comparison_basis: str) -> ProductAn
             "carbohydrates_g",
             "protein_g",
             "fiber_g",
+            "salt_g",
         }:
             continue
         additional[nutrient_name] = {
@@ -151,52 +172,80 @@ def _catalog_product_analysis_input(product, comparison_basis: str) -> ProductAn
     )
 
 
+def _ambiguous_table(data):
+    processing = (data.extraction_metadata or {}).get("processing")
+    return (
+        not data.corrections_confirmed
+        and isinstance(processing, dict)
+        and bool(processing.get("multiple_table_regions"))
+    )
+
+
+def _same_product_name(current, candidate, brand):
+    def normalized(name):
+        return " ".join(re.findall(r"[a-z0-9]+", name.casefold()))
+
+    current_name = normalized(current or "")
+    candidate_name = normalized(candidate)
+    with_brand = normalized(f"{brand or ''} {candidate}")
+    return current_name in {candidate_name, with_brand}
+
+
 def _report_alternatives(
     data: ProductAnalysisInput,
     products: Sequence,
     *,
     current_user=None,
 ) -> dict:
-    comparison_basis, comparable_current = _candidate_nutrition_values(data)
-    if comparison_basis is None:
-        return {
-            "status": "INSUFFICIENT_DATA",
-            "items": [],
-            "recommendation_goal": data.recommendation_goal,
-            "reason": "A compatible per-100 g or per-100 ml basis could not be established from the label and serving size.",
-        }
-    if len(comparable_current) < 2:
-        return {
-            "status": "INSUFFICIENT_DATA",
-            "items": [],
-            "recommendation_goal": data.recommendation_goal,
-            "reason": "At least two comparable nutrient values and a per-100 basis are required.",
-        }
-
-    recommendations = []
+    category = identify_product_category(data.product_category, data.product_name)
+    conditions, allergies = profile_factors(current_user, data.scan_preferences)
     user_profile = getattr(current_user, "health_profile", None)
-    preferred_goals = (
-        user_profile.nutrition_goals or []
-        if user_profile is not None
-        else []
+    preferences = (
+        [choice.value for choice in data.scan_preferences.dietary_preferences]
+        if data.scan_preferences is not None
+        else getattr(user_profile, "dietary_preferences", None) or []
     )
+    preferred_goals = (
+        [choice.value for choice in data.scan_preferences.nutrition_goals]
+        if data.scan_preferences is not None
+        else getattr(user_profile, "nutrition_goals", None) or []
+    )
+    condition_goals = {
+        "Diabetes": "lower_sugar",
+        "Hypertension": "lower_sodium",
+        "High Cholesterol": "lower_saturated_fat",
+        "Heart health concerns": "lower_saturated_fat",
+        "Heart Health Concerns": "lower_saturated_fat",
+        "Heart disease": "lower_saturated_fat",
+        "Obesity / Weight Management": "lower_calories",
+    }
     effective_goal = data.recommendation_goal
     if effective_goal == "balanced":
-        effective_goal = next(
-            (
-                goal
-                for goal in preferred_goals
-                if goal in {
-                    "lower_sugar",
-                    "lower_sodium",
-                    "lower_saturated_fat",
-                    "higher_protein",
-                    "higher_fiber",
-                    "lower_calories",
-                }
-            ),
-            "balanced",
+        effective_goal = next(iter(preferred_goals), None) or next(
+            (condition_goals[condition] for condition in conditions if condition in condition_goals), "balanced"
         )
+    goal_guidance = "" if effective_goal == "balanced" else (
+        f" For your selected comparison, look for {effective_goal.replace('_', ' ')}."
+    )
+    base_result = {
+        "items": [],
+        "category": category,
+        "recommendation_goal": effective_goal,
+        "requested_goal": data.recommendation_goal,
+        "general_guidance": comparison_guidance(category) + goal_guidance,
+    }
+    if allergies or preferences or {"PKU", "Celiac disease"}.intersection(conditions):
+        base_result["general_guidance"] += " Check the ingredient list and allergy warnings against your preferences."
+    if not category:
+        return {**base_result, "status": "NOT_AVAILABLE",
+                "reason": "A comparable product category could not be identified. Check the product name or enter a category in Edit Detected Values."}
+
+    comparison_basis, comparable_current = _candidate_nutrition_values(data)
+    if _ambiguous_table(data) or comparison_basis is None or len(comparable_current) < 2:
+        return {**base_result, "status": "INSUFFICIENT_DATA",
+                "reason": "Confirm at least two nutrient amounts on the same basis. Per-serving values need a serving size in grams or millilitres."}
+
+    recommendations = []
     goal_nutrient = {
         "lower_sugar": "sugar_g",
         "lower_sodium": "sodium_mg",
@@ -205,63 +254,41 @@ def _report_alternatives(
         "higher_fiber": "fiber_g",
         "lower_calories": "energy_kcal",
     }.get(effective_goal)
+    relevant_nutrients = {
+        "sugar_g", "added_sugar_g", "sodium_mg", "saturated_fat_g",
+        "energy_kcal", "fiber_g", "protein_g",
+    }
+    scanned_style = comparison_style(category, data.product_name)
     for product in products:
-        candidate_input = None
         if isinstance(product, dict):
             candidate_input = product.get("input", product)
-            if not isinstance(candidate_input, dict):
-                continue
-            product_name = (
-                product.get("product_name")
-                or candidate_input.get("product_name")
-                or product.get("name")
-            )
-            if not product_name:
-                product_name = "Saved product"
-            if (
-                (
-                    data.product_category
-                    and candidate_input.get("product_category")
-                    and candidate_input["product_category"].casefold()
-                    != data.product_category.casefold()
-                )
-                or (
-                    data.product_name
-                    and product_name.casefold() == data.product_name.casefold()
-                )
-            ):
+            if not isinstance(candidate_input, dict) or not candidate_input.get("corrections_confirmed"):
                 continue
             try:
-                candidate_data = ProductAnalysisInput.model_validate(candidate_input)
+                candidate_data = _label_evidence(ProductAnalysisInput.model_validate(candidate_input))
             except ValidationError:
                 continue
-            candidate_basis, candidate_values = _candidate_nutrition_values(
-                candidate_data
-            )
-            if candidate_basis != comparison_basis:
-                continue
+            product_name = candidate_data.product_name or product.get("product_name")
+            brand = candidate_data.brand or product.get("brand")
         else:
+            if not getattr(product, "source_url", None):
+                continue
             product_name = product.product_name
-            if (
-                data.product_category
-                and product.category
-                and product.category.casefold() != data.product_category.casefold()
-            ):
-                continue
-            candidate_data = _catalog_product_analysis_input(
-                product,
-                comparison_basis,
-            )
-            candidate_basis, candidate_values = _candidate_nutrition_values(
-                candidate_data
-            )
-            if candidate_basis != comparison_basis:
-                continue
+            brand = product.brand
+            candidate_data = _catalog_product_analysis_input(product, comparison_basis)
 
-        if (
-            data.product_name
-            and product_name.casefold() == data.product_name.casefold()
-        ):
+        if not product_name or _same_product_name(data.product_name, product_name, brand):
+            continue
+        candidate_category = identify_product_category(
+            candidate_data.product_category, product_name, ingredients=_ingredient_items(candidate_data),
+        )
+        if candidate_category != category:
+            continue
+        # A dry noodle pack and its prepared soup have different nutrient densities.
+        if category == "instant noodles" and _prepared_noodles(data) != _prepared_noodles(candidate_data):
+            continue
+        candidate_basis, candidate_values = _candidate_nutrition_values(candidate_data)
+        if candidate_basis != comparison_basis:
             continue
 
         shared = set(comparable_current) & set(candidate_values)
@@ -323,13 +350,12 @@ def _report_alternatives(
         ]
         if goal_nutrient is not None and not goal_improvements:
             continue
-        if improvements:
-            profile_warnings = _candidate_profile_warnings(
-                product,
-                candidate_data.model_dump(mode="json") if isinstance(product, dict) else None,
-                current_user,
-            )
-            has_profile_factors = _has_profile_factors(current_user)
+        if any(item["nutrient"] in relevant_nutrients for item in improvements):
+            profile_warnings = _candidate_profile_warnings(candidate_data, current_user, allergies, conditions, preferences)
+            if any(warning["type"] == "potential_conflict" for warning in profile_warnings):
+                continue
+            has_profile_factors = bool(allergies or conditions or preferences or preferred_goals or
+                                       getattr(user_profile, "ingredient_exclusions", None))
             available_candidate_values = set(candidate_values)
             missing_nutrients = sorted(
                 set(
@@ -348,23 +374,9 @@ def _report_alternatives(
                 )
                 - available_candidate_values
             )
-            ingredients_available = bool(
-                candidate_input.get("ingredients")
-                or candidate_input.get("ingredients_text")
-            ) if isinstance(product, dict) else bool(
-                getattr(product, "ingredients", [])
-                or getattr(product, "ingredients_text", None)
-            )
-            declared_allergens = (
-                candidate_input.get("allergens") or []
-                if isinstance(product, dict)
-                else getattr(product, "declared_allergens", None) or []
-            )
-            may_contain_declarations = (
-                candidate_input.get("may_contain") or []
-                if isinstance(product, dict)
-                else getattr(product, "may_contain", None) or []
-            )
+            ingredients_available = bool(candidate_data.ingredients or candidate_data.ingredients_text)
+            declared_allergens = candidate_data.allergens or []
+            may_contain_declarations = candidate_data.may_contain or []
             candidate_source = (
                 product.get("source_provenance") or "user_saved_analysis"
                 if isinstance(product, dict)
@@ -372,6 +384,7 @@ def _report_alternatives(
                     "source_name": getattr(product, "source_name", None),
                     "source_url": getattr(product, "source_url", None),
                     "source_license": getattr(product, "source_license", None),
+                    "verified_on": str(product.verified_on) if getattr(product, "verified_on", None) else None,
                 }
             )
             if isinstance(candidate_source, dict) and not any(candidate_source.values()):
@@ -410,10 +423,19 @@ def _report_alternatives(
                 }
                 for field_name in sorted(shared)
             ]
+            candidate_style = comparison_style(category, product_name)
+            style_gap = int(bool(scanned_style and candidate_style != scanned_style))
             ranking_key = (
-                any(item["type"] == "potential_conflict" for item in profile_warnings),
+                style_gap,
                 sum(item["type"] == "needs_review" for item in profile_warnings),
-                -goal_improvement_amount if goal_nutrient else -len(improvements),
+                -goal_improvement_amount if goal_nutrient else -sum(
+                    item["nutrient"] in {"sugar_g", "sodium_mg", "saturated_fat_g"} for item in improvements
+                ),
+                -sum(
+                    (item["current_value"] - item["alternative_value"]) / DAILY_REFERENCE_LIMITS[item["nutrient"]]
+                    for item in improvements if item["nutrient"] in DAILY_REFERENCE_LIMITS
+                ),
+                -len(improvements),
                 len(tradeoffs),
                 len(missing_nutrients),
                 product_name.casefold(),
@@ -443,11 +465,7 @@ def _report_alternatives(
             recommendations.append(
                 {
                     "product": product_name,
-                    "brand": (
-                        product.get("brand")
-                        if isinstance(product, dict)
-                        else product.brand
-                    ),
+                    "brand": brand,
                     "improvements": improvements,
                     "tradeoffs": tradeoffs,
                     "compared_nutrients": sorted(shared),
@@ -457,37 +475,20 @@ def _report_alternatives(
                         "ingredient_list": (
                             "provided" if ingredients_available else "not_provided"
                         ),
-                        "declared_allergens": (
-                            "provided"
-                            if (
-                                candidate_input.get("allergens") is not None
-                                if isinstance(product, dict)
-                                else getattr(product, "declared_allergens", None) is not None
-                            )
-                            else "not_provided"
-                        ),
-                        "may_contain": (
-                            "provided"
-                            if (
-                                candidate_input.get("may_contain") is not None
-                                if isinstance(product, dict)
-                                else getattr(product, "may_contain", None) is not None
-                            )
-                            else "not_provided"
-                        ),
+                        "declared_allergens": "provided" if candidate_data.allergens is not None else "not_provided",
+                        "may_contain": "provided" if candidate_data.may_contain is not None else "not_provided",
                         "meaning": "Field availability only; it is not an ingredient safety or completeness determination.",
                     },
                     "allergen_declarations": {
                         "declared": declared_allergens,
                         "may_contain": may_contain_declarations,
+                        "cross_contact": candidate_data.cross_contact or [],
                     },
                     "source_provenance": candidate_source,
                     "recommendation_goal": effective_goal,
                     "requested_goal": data.recommendation_goal,
                     "profile_compatibility": (
-                        "POTENTIAL_CONFLICT"
-                        if any(item["type"] == "potential_conflict" for item in profile_warnings)
-                        else "NEEDS_REVIEW"
+                        "NEEDS_REVIEW"
                         if profile_warnings
                         else "NO_CONFLICT_FOUND"
                         if has_profile_factors
@@ -497,7 +498,7 @@ def _report_alternatives(
                     "profile_limitation": (
                         "No text conflict found is not a safety or suitability conclusion; review full labels and unassessed profile factors."
                         if current_user is not None
-                        else "No authenticated profile was used to assess this candidate."
+                        else "No personal preferences were provided."
                     ),
                     "data_completeness": {
                         "shared_nutrient_count": len(shared),
@@ -519,19 +520,20 @@ def _report_alternatives(
                     "_ranking_key": ranking_key,
                 }
             )
-    recommendations.sort(
-        key=lambda item: item["_ranking_key"]
-    )
+    recommendations.sort(key=lambda item: item["_ranking_key"])
+    unique = {}
+    for item in recommendations:
+        key = (item["product"].casefold(), (item["brand"] or "").casefold())
+        unique.setdefault(key, item)
+    recommendations = list(unique.values())
     if not recommendations:
         return {
+            **base_result,
             "status": "NOT_AVAILABLE",
-            "items": [],
-            "reason": (
-                "No stored products had at least two comparable nutrient values "
-                "and an improvement for the selected comparison goal."
-            ),
+            "reason": "No comparable catalog or reviewed product had a supported improvement and passed the available preference checks.",
         }
     return {
+        **base_result,
         "status": "POTENTIAL_ALTERNATIVES",
         "items": [
             {key: value for key, value in item.items() if key != "_ranking_key"}
@@ -542,206 +544,83 @@ def _report_alternatives(
         "recommendation_goal": effective_goal,
         "requested_goal": data.recommendation_goal,
         "ranking_method": (
-            "Candidates are ranked by profile conflicts and review needs, then "
-            "selected-goal improvement (or distinct improvements for balanced), "
+            "Candidates with known profile conflicts are excluded. Candidates are ranked by review needs, then "
+            "selected-goal improvement (or lower sugar, sodium and saturated fat for balanced), "
             "trade-offs, missing nutrients, and product name. No aggregate food-quality score is used."
         ),
     }
 
 
-def _has_profile_factors(user) -> bool:
-    if user is None:
-        return False
+def _prepared_noodles(data):
+    # As-prepared panels use a different comparison even if both are per 100 g.
+    processing = (data.extraction_metadata or {}).get("processing")
+    if isinstance(processing, dict) and processing.get("nutrition_as_prepared"):
+        return True
+    return bool(re.search(
+        r"\b(?:as prepared|when prepared|per 100 [gm]l? prepared|after preparation)\b",
+        data.label_text or "", re.I,
+    ))
+
+
+def _candidate_profile_warnings(data, user, allergies, conditions, preferences):
+    ingredients = _ingredient_items(data) or ([data.ingredients_text] if data.ingredients_text else [])
+    direct = [*ingredients, *(data.allergens or [])]
+    all_evidence = [*direct, *(data.may_contain or []), *(data.cross_contact or [])]
     profile = getattr(user, "health_profile", None)
-    return bool(
-        getattr(profile, "dietary_preferences", None)
-        or getattr(profile, "ingredient_exclusions", None)
-        or getattr(profile, "nutrition_goals", None)
-        or getattr(profile, "calorie_goal_kcal", None)
-        or getattr(profile, "protein_goal_g", None)
-        or getattr(user, "allergen_selections", [])
-        or getattr(user, "health_condition_selections", [])
-    )
-
-
-def _candidate_profile_warnings(product, candidate_input, user) -> list[dict]:
-    if not _has_profile_factors(user):
-        return []
-    profile = getattr(user, "health_profile", None)
-    ingredient_exclusions = getattr(profile, "ingredient_exclusions", None) or []
-    preferences = getattr(profile, "dietary_preferences", None) or []
-    nutrition_goals = getattr(profile, "nutrition_goals", None) or []
-    calorie_goal = getattr(profile, "calorie_goal_kcal", None)
-    protein_goal = getattr(profile, "protein_goal_g", None)
-    ingredient_texts = []
-    declaration_texts = []
-    if candidate_input:
-        ingredient_texts = list(candidate_input.get("ingredients") or [])
-        if candidate_input.get("ingredients_text"):
-            ingredient_texts.extend(
-                split_ingredients_text(candidate_input["ingredients_text"])
-            )
-        for key in ("allergens", "may_contain"):
-            values = candidate_input.get(key)
-            if isinstance(values, list):
-                declaration_texts.extend(str(value) for value in values)
-            elif isinstance(values, str) and values:
-                declaration_texts.append(values)
-    elif not isinstance(product, dict):
-        ingredient_texts = [
-            item.original_label_text
-            for item in getattr(product, "ingredients", [])
-            if item.original_label_text
-        ]
-        if getattr(product, "ingredients_text", None):
-            ingredient_texts.extend(
-                split_ingredients_text(product.ingredients_text)
-            )
-        declaration_texts.extend(
-            getattr(product, "declared_allergens", None) or []
-        )
-        declaration_texts.extend(
-            getattr(product, "may_contain", None) or []
-        )
-
-    warnings = []
-    allergen_names = [
-        selection.allergen.name
-        if selection.allergen is not None
-        else selection.custom_allergen_name
-        for selection in getattr(user, "allergen_selections", [])
-    ]
-    for allergen in filter(None, allergen_names):
-        matches = [
-            item
-            for item in [*ingredient_texts, *declaration_texts]
-            if match_allergen_text(allergen, item)
-        ]
-        if matches:
-            warnings.append(
-                {
-                    "type": "potential_conflict",
-                    "factor": f"allergen:{allergen}",
-                    "matched_label_text": matches,
-                }
-            )
-        else:
-            warnings.append(
-                {
-                    "type": "needs_review",
-                    "factor": f"allergen:{allergen}",
-                    "matched_label_text": [],
-                    "note": "No text match does not establish allergen absence.",
-                }
-            )
-
-    for exclusion in ingredient_exclusions:
-        matches = [
-            item for item in ingredient_texts
-            if re.search(
-                rf"(?<!\w){re.escape(exclusion.casefold())}(?!\w)",
-                item.casefold(),
-            )
-        ]
-        if matches:
-            warnings.append(
-                {
-                    "type": "potential_conflict",
-                    "factor": f"ingredient_exclusion:{exclusion}",
-                    "matched_label_text": matches,
-                }
-            )
-        else:
-            warnings.append(
-                {
-                    "type": "needs_review",
-                    "factor": f"ingredient_exclusion:{exclusion}",
-                    "matched_label_text": [],
-                    "note": "No text match does not establish ingredient absence.",
-                }
-            )
-    confirmed_label = bool(
-        candidate_input and candidate_input.get("corrections_confirmed")
-    )
-    symbol_review = (
-        candidate_input.get("symbol_review") if confirmed_label else None
-    )
-    candidate_text = (
-        " ".join(
-            str(candidate_input.get(key, ""))
-            for key in ("label_text", "ingredients_text")
-        ).casefold()
-        if candidate_input
-        else ""
-    )
+    restrictions = [(f"allergen:{name}", (name,), all_evidence) for name in allergies]
+    if "Celiac disease" in conditions:
+        restrictions.append(("condition:Celiac disease", ("Gluten", "Wheat"), all_evidence))
+    if "PKU" in conditions:
+        restrictions.append(("condition:PKU", ("aspartame", "phenylalanine", "E951"), all_evidence))
     for preference in preferences:
-        normalized = preference.casefold()
-        conflict = (
-            normalized in {"vegetarian", "vegan"}
-            and symbol_review == "NON_VEGETARIAN"
-        ) or (
-            normalized == "vegan"
-            and re.search(r"\bnon[\s-]?vegan\b", candidate_text)
-        )
-        matched = (
-            normalized == "vegetarian"
-            and symbol_review == "VEGETARIAN"
-        ) or (
-            normalized == "vegan"
-            and confirmed_label
-            and re.search(r"\bvegan\b", candidate_text)
-            and not re.search(r"\bnon[\s-]?vegan\b", candidate_text)
-        )
-        if conflict:
-            warnings.append(
-                {
-                    "type": "potential_conflict",
-                    "factor": f"dietary_preference:{preference}",
-                    "matched_label_text": [
-                        "confirmed non-vegetarian symbol review"
-                        if symbol_review == "NON_VEGETARIAN"
-                        else "confirmed non-vegan declaration"
-                    ],
-                }
-            )
-        elif not matched:
-            warnings.append(
-                {
-                    "type": "needs_review",
-                    "factor": f"dietary_preference:{preference}",
-                    "matched_label_text": [],
-                    "note": "The stored candidate does not include confirmed supporting declaration evidence.",
-                }
-            )
-    for selection in getattr(user, "health_condition_selections", []):
-        if selection.condition is not None:
-            warnings.append(
-                {
-                    "type": "needs_review",
-                    "factor": f"health_condition:{selection.condition.name}",
-                    "matched_label_text": [],
-                    "note": "Alternative recommendations are not condition-specific.",
-                }
-            )
-    if nutrition_goals:
-        warnings.append(
-            {
-                "type": "needs_review",
-                "factor": "nutrition_goals",
-                "matched_label_text": [],
-                "note": "Review the comparison goal and all trade-offs; no full goal-profile suitability evaluation is claimed.",
-            }
-        )
-    if calorie_goal or protein_goal:
-        warnings.append(
-            {
-                "type": "needs_review",
-                "factor": "daily_nutrition_targets",
-                "matched_label_text": [],
-                "note": "Per-serving contributions are descriptive and do not determine daily-goal suitability.",
-            }
-        )
+        terms = {
+            "Vegetarian": ("fish", "shellfish", "gelatin", "chicken", "beef", "pork", "lard", "anchovy"),
+            "Vegan": ("dairy", "eggs", "fish", "shellfish", "gelatin", "chicken", "beef", "pork", "lard", "honey"),
+            "Gluten-free": ("Gluten", "Wheat"),
+            "Dairy-free": ("Dairy",),
+        }.get(preference, ())
+        evidence = all_evidence if preference in {"Gluten-free", "Dairy-free"} else direct
+        restrictions.append((f"dietary_preference:{preference}", terms, evidence))
+    warnings = []
+    for factor, terms, evidence in restrictions:
+        matches = [text for text in evidence if any(match_allergen_text(term, text) for term in terms)]
+        if factor in {"dietary_preference:Vegetarian", "dietary_preference:Vegan"} and (
+            data.corrections_confirmed and data.symbol_review == "NON_VEGETARIAN"
+            or re.search(r"\bnon[- ](?:vegetarian|vegan)\b", data.dietary_declaration or "", re.I)
+        ):
+            matches.append("Non-vegetarian or non-vegan declaration")
+        warnings.append({
+            "type": "potential_conflict" if matches else "needs_review",
+            "factor": factor,
+            "matched_label_text": matches,
+        })
+    for exclusion in getattr(profile, "ingredient_exclusions", None) or []:
+        matches = [text for text in all_evidence if contains_exact_phrase(text, exclusion)]
+        warnings.append({
+            "type": "potential_conflict" if matches else "needs_review",
+            "factor": f"ingredient_exclusion:{exclusion}",
+            "matched_label_text": matches,
+        })
     return warnings
+
+
+def _label_evidence(data):
+    if not data.label_text or data.corrections_confirmed:
+        return data
+    lines = label_text_lines(data.label_text)
+    updates = {}
+    if not {"ingredients", "ingredients_text"} & data.model_fields_set:
+        ingredients_text, _ = _extract_ingredients(lines)
+        if ingredients_text:
+            updates["ingredients_text"] = ingredients_text[:20000]
+    for field, item in zip(
+        ("allergens", "may_contain", "cross_contact"),
+        _extract_allergen_declarations(lines),
+        strict=True,
+    ):
+        if field not in data.model_fields_set and item["value"]:
+            updates[field] = item["value"][:100]
+    return data.model_copy(update=updates)
 
 
 def _ingredient_items(data: ProductAnalysisInput) -> list[str] | None:
@@ -847,8 +726,21 @@ def analyze_product(
     current_user=None,
     stored_products: Sequence = (),
 ) -> dict:
+    data = _label_evidence(data)
     ingredient_items = _ingredient_items(data)
-    ingredients_available = ingredient_items is not None
+    ingredients_available = bool(ingredient_items)
+    identity = match_catalog_identity(
+        stored_products, product_name=data.product_name, brand=data.brand, label_text=data.label_text,
+    )
+    category = identify_product_category(
+        data.product_category or (identity.category if identity else None),
+        data.product_name, ingredients=ingredient_items, label_text=data.label_text,
+    )
+    data = data.model_copy(update={
+        "product_category": category,
+        "product_name": data.product_name or (identity.product_name if identity else None),
+        "brand": data.brand or (identity.brand if identity else None),
+    })
     reported = {}
     updates = {}
     for name, unit_field in _NUTRIENT_UNITS.items():
@@ -860,8 +752,11 @@ def analyze_product(
         normalized = _convert_unit(value, unit, expected)
         if normalized is not None:
             updates.update({name: normalized, unit_field: expected})
-    if not ingredients_available:
-        updates["ingredients_text"] = None
+    salt_sodium = sodium_from_salt(data) if "sodium_mg" not in updates else None
+    if salt_sodium is not None:
+        updates.update(sodium_mg=salt_sodium, sodium_unit="mg")
+    if _ambiguous_table(data):
+        updates.update(basis=None)
     analysis_input = data.model_copy(update=updates)
     general = analyze_label(analysis_input, knowledge_records=knowledge_records)
     ingredient_analysis = general["ingredient_analysis"]
@@ -884,8 +779,8 @@ def analyze_product(
         for item in additive_analysis["matched_additives"]
     ]
     ingredient_matches = _allergen_matches(
-        ingredient_items,
-        source="ingredient",
+        ingredient_items or ([data.ingredients_text] if data.ingredients_text else None),
+        source="ingredient" if ingredients_available else "partial_ingredient",
         knowledge_records=knowledge_records,
     )
     declared = _declaration_section(
@@ -899,12 +794,15 @@ def analyze_product(
         knowledge_records=knowledge_records,
     )
 
+    cross_contact = _declaration_section(data.cross_contact, source="cross_contact", knowledge_records=knowledge_records)
+    has_allergen_evidence = bool(ingredients_available or data.allergens or data.may_contain or data.cross_contact)
+
     missing_fields = []
     for field, available in (
         ("nutrient_basis", bool(data.basis)),
         ("ingredients", ingredients_available),
-        ("allergen_declarations", bool(data.allergens)),
-        ("may_contain_declaration", bool(data.may_contain)),
+        ("allergen_declarations", bool(data.allergens or data.may_contain or data.cross_contact)),
+        ("may_contain_declaration", bool(data.may_contain or data.cross_contact)),
     ):
         if not available:
             missing_fields.append(field)
@@ -919,15 +817,42 @@ def analyze_product(
         if value is None
     )
     health_score = general["health_score"]
-    validation = (data.extraction_metadata or {}).get("validation")
-    if isinstance(validation, dict) and (
-        validation.get("score_ready") is False and not data.corrections_confirmed
-        or health_score["data_completeness"]["assessed"] < health_score["data_completeness"]["total"]
-    ):
-        health_score.update(
-            status="unavailable", score=None, factors=[],
-            explanation="Verify the nutrition readings before using a health score.",
-        )
+    if _ambiguous_table(data):
+        health_score["explanation"] = "Multiple nutrition tables were detected. Confirm which readings apply to the product."
+    if salt_sodium is not None:
+        for factor in health_score["factors"]:
+            if factor["category"] == "sodium":
+                factor["source"] = "derived_from_declared_salt"
+    metadata = data.extraction_metadata or {}
+    factor_fields = {
+        "Total sugar": "sugar_g", "Added sugar": "added_sugar_g", "Sodium": "sodium_mg",
+        "Saturated fat": "saturated_fat_g",
+    }
+    scored_fields = {
+        "nutrients." + ("salt_g" if factor.get("source") == "derived_from_declared_salt"
+                        else factor_fields[factor["nutrient"]])
+        for factor in health_score["factors"]
+    }
+    scores_by_field = {}
+    entries = metadata.get("fields")
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict) or entry.get("field_name") not in scored_fields:
+            continue
+        confidence = entry.get("ocr_confidence")
+        if isinstance(confidence, (int, float)) and 0 <= confidence <= 100:
+            scores_by_field.setdefault(entry["field_name"], []).append(confidence)
+    quality = metadata.get("ocr_quality")
+    word_confidence = quality.get("mean_word_confidence") if isinstance(quality, dict) else None
+    health_score["input_quality"] = {
+        "source": "user_reviewed" if data.corrections_confirmed else "ocr" if metadata else "submitted",
+        "lowest_scoring_field_confidence": (
+            min(min(scores) for scores in scores_by_field.values())
+            if scored_fields and scores_by_field.keys() == scored_fields else None
+        ),
+        "ocr_word_confidence": (
+            word_confidence if isinstance(word_confidence, (int, float)) and 0 <= word_confidence <= 100 else None
+        ),
+    }
     profile_result = (
         analyze_personalized_label(
             current_user,
@@ -939,12 +864,12 @@ def analyze_product(
         else None
     )
     nutrition_intelligence = build_nutrition_intelligence(
-        data,
+        analysis_input,
         excess_nutrients=general["excess_nutrients"],
     )
     food_personal_suitability = evaluate_product_suitability(
         user=current_user,
-        data=data,
+        data=analysis_input,
         intelligence=nutrition_intelligence,
         legacy_profile_analysis=profile_result,
     )
@@ -997,8 +922,8 @@ def analyze_product(
                 ("product_name", bool(data.product_name)),
                 ("nutrient_basis", bool(data.basis)),
                 ("ingredients", ingredients_available),
-                ("allergen_declarations", bool(data.allergens)),
-                ("may_contain_declaration", bool(data.may_contain)),
+                ("allergen_declarations", bool(data.allergens or data.may_contain or data.cross_contact)),
+                ("may_contain_declaration", bool(data.may_contain or data.cross_contact)),
             )
             if available
         ],
@@ -1034,8 +959,9 @@ def analyze_product(
 
     return {
         "product": {
-            "name": data.product_name, "brand": data.brand, "net_quantity": data.net_quantity,
+            "name": data.product_name, "brand": data.brand, "category": category, "net_quantity": data.net_quantity,
             "dietary_declaration": data.dietary_declaration, "servings_per_package": data.servings_per_package,
+            "identity_source": "catalog_exact_label_match" if identity else "submitted_label" if data.product_name else None,
         },
         "nutrition": {
             "basis": general["basis"],
@@ -1059,9 +985,13 @@ def analyze_product(
             },
         },
         "allergen_analysis": {
+            "status": "findings" if ingredient_matches or data.allergens or data.may_contain or data.cross_contact
+                      else "no_findings" if has_allergen_evidence else "insufficient_information",
+            "ingredients_available": ingredients_available,
             "ingredient_matches": ingredient_matches,
             "declared_allergens": declared,
             "may_contain": may_contain,
+            "cross_contact": cross_contact,
             "personal_suitability": personal_suitability,
         },
         "personalized_suitability": personal_suitability,
@@ -1201,6 +1131,9 @@ def answer_product_question(
     if re.search(r"\b(allergen|allergy|may contain|contains|peanut|milk|dairy|gluten|soy|sesame|egg|fish|nut)\b", normalized):
         declared = allergen_analysis.get("declared_allergens", {})
         may_contain = allergen_analysis.get("may_contain", {})
+        cross_contact = allergen_analysis.get("cross_contact")
+        if not isinstance(cross_contact, dict):
+            cross_contact = {}
         if not isinstance(declared, dict):
             declared = {}
         if not isinstance(may_contain, dict):
@@ -1210,10 +1143,12 @@ def answer_product_question(
             "declared_matches": declared.get("matches", []),
             "may_contain": may_contain.get("label_text"),
             "may_contain_matches": may_contain.get("matches", []),
+            "cross_contact": cross_contact.get("label_text"),
+            "cross_contact_matches": cross_contact.get("matches", []),
         }
         if not any(
             evidence[key]
-            for key in ("declared_allergens", "declared_matches", "may_contain", "may_contain_matches")
+            for key in ("declared_allergens", "declared_matches", "may_contain", "may_contain_matches", "cross_contact", "cross_contact_matches")
         ):
             return response(
                 "allergens",

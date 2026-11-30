@@ -12,6 +12,7 @@ const basisOptions = [
 ];
 const fields = [
   { name: "productName", label: "Product name", maxLength: 200 },
+  { name: "productCategory", label: "Product category", placeholder: "For example, biscuits", maxLength: 120 },
   { name: "servingSize", label: "Serving size", placeholder: "For example, 30 g", maxLength: 100 },
   { name: "brand", label: "Brand", maxLength: 120 },
   { name: "servingsPerPackage", label: "Servings per package", maxLength: 60 },
@@ -22,6 +23,7 @@ const declarations = [
   ["ingredientsText", "Ingredients", 3],
   ["declaredAllergenText", "Declared allergens", 2],
   ["mayContainText", "May contain", 2],
+  ["crossContactText", "Shared facility or equipment warning", 2],
 ];
 const declarationLabels = {
   fssai_license_number: "FSSAI license number",
@@ -36,6 +38,7 @@ const fieldLabels = Object.fromEntries([
   ...allNutrients.map(({ name, label }) => ["nutrients." + name, label]),
   ["product_name", "Product name"], ["serving_size_text", "Serving size"],
   ["ingredients_text", "Ingredients"], ["allergens", "Declared allergens"], ["may_contain", "May contain"],
+  ["cross_contact", "Shared facility or equipment warning"],
   ["brand", "Brand"], ["servings_per_package", "Servings per package"], ["net_quantity", "Net quantity"],
   ["dietary_declaration", "Dietary statement"], ["fssai_license_number", "FSSAI license number"],
 ]);
@@ -151,7 +154,7 @@ export default function LabelReviewForm({ values, extraction, isSaving, error, o
               {fields.map(({ name, label, ...inputProps }) => (
                 <label className="field" key={name}>
                   <span className="field__label">{label}</span>
-                  <input className="input" {...inputProps} value={draft[name]}
+                  <input className="input" {...inputProps} value={draft[name] ?? ""}
                     onChange={(event) => update(name, event.target.value)} />
                 </label>
               ))}
@@ -190,7 +193,7 @@ export default function LabelReviewForm({ values, extraction, isSaving, error, o
               <label className="field" key={name}>
                 <span className="field__label">{label}</span>
                 <textarea className="textarea" rows={rows} maxLength={name === "ingredientsText" ? 20000 : 4000}
-                  value={draft[name]} onChange={(event) => update(name, event.target.value)} />
+                  value={draft[name] ?? ""} onChange={(event) => update(name, event.target.value)} />
               </label>
             ))}
             {(draft.symbolDetection || otherFields.length > 0) && (

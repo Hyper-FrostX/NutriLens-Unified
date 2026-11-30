@@ -4,14 +4,13 @@ import re
 from collections import defaultdict
 from copy import deepcopy
 
-from app.services.label_parser import _field, _validate_amounts
+from app.services.label_parser import _field, _validate_amounts, nutrition_column_rank
 
 _MASS_FACTORS = {"g": 1, "mg": .001, "µg": .000001}
 _PACKAGE_FIELDS = (
     "product_name", "brand", "serving_size_text", "servings_per_package", "ingredients_text",
-    "ingredients", "allergens", "may_contain", "fssai_license_number", "net_quantity", "dietary_declaration",
+    "ingredients", "allergens", "may_contain", "cross_contact", "fssai_license_number", "net_quantity", "dietary_declaration",
 )
-_BASIS_ORDER = {"per_100g": 3, "per_100ml": 2, "per_serving": 1, None: 0}
 
 
 def _identity(item):
@@ -56,7 +55,16 @@ def merge_image_data(images):
     conflicts = []
     for name in _PACKAGE_FIELDS:
         readings = [(photo, image["parsed_label"]["extracted_fields"][name]) for photo, image in images]
-        if name == "ingredients" and any(conflict["field"] == "ingredients_text" for conflict in conflicts):
+        if name in {"allergens", "may_contain", "cross_contact"}:
+            present = [(photo, item) for photo, item in readings if item["value"]]
+            fields[name] = {
+                **_field(
+                    list(dict.fromkeys(value for _, item in present for value in item["value"])) or None,
+                    source_text="\n".join(item["source_text"] for _, item in present if item["source_text"]) or None,
+                ),
+                "source_images": [photo for photo, _ in present],
+            }
+        elif name == "ingredients" and any(conflict["field"] == "ingredients_text" for conflict in conflicts):
             fields[name] = _field(None)
         else:
             fields[name] = _combine(name, readings, conflicts)
@@ -79,9 +87,8 @@ def merge_image_data(images):
         for item in nutrition["per_serving"].values():
             if item["value"] is not None:
                 item.update(detected_value=item["value"], value=None, issue="conflicting_serving_sizes")
-    basis = max(nutrition, key=lambda key: (
-        bool(key and any(item["value"] is not None or item.get("qualifier") for item in nutrition[key].values())),
-        _BASIS_ORDER[key],
+    basis = max(nutrition, key=lambda key: nutrition_column_rank(
+        key, nutrition[key], parsed["serving_size_text"]
     ))
     parsed.update(
         basis=basis, nutrients=nutrition[basis], conflicts=conflicts,
@@ -95,8 +102,16 @@ def merge_image_data(images):
     detected_symbols = [symbol for symbol in symbols if symbol and any(
         symbol.get(key, {}).get("status") == "DETECTED" for key in ("vegetarian", "non_vegetarian")
     )]
+    confidences = [
+        image["ocr_quality"]["mean_word_confidence"] for _, image in images
+        if image.get("ocr_quality", {}).get("mean_word_confidence") is not None
+    ]
     return {
         **first, "parsed_label": parsed, "ocr_text": ocr_text,
+        "ocr_quality": {
+            "mean_word_confidence": round(sum(confidences) / len(confidences), 2) if confidences else None,
+            "confidence_basis": "Mean of selected Tesseract passes for the submitted photos.",
+        },
         "raw_ocr_text": "\n\n".join(image["raw_ocr_text"] for _, image in images),
         "fields": [{**field, "source_image": photo} for photo, image in images for field in image["fields"]],
         "regions": [{**region, "source_image": photo} for photo, image in images for region in image["regions"]],
@@ -122,11 +137,10 @@ def validate_extraction(parsed, image_data):
         missing.append("ingredients")
     uncertain = [name for name, item in nutrients.items() if item.get("issue")]
     score_ready = bool(
-        parsed["basis"] and not uncertain and not parsed.get("conflicts")
-        and not image_data["processing"].get("multiple_table_regions")
+        parsed["basis"] and not image_data["processing"].get("multiple_table_regions")
+        and not any(item["field"] == "product_name" for item in parsed.get("conflicts", []))
         and (parsed["basis"] != "per_serving" or parsed["serving_size_text"])
-        and {"sodium_mg", "saturated_fat_g"} <= values
-        and values.intersection({"sugar_g", "added_sugar_g"})
+        and nutrition_column_rank(parsed["basis"], nutrients, parsed["serving_size_text"])[0] >= 2
     )
     usable = values or parsed["ingredients"] or any(
         parsed["extracted_fields"].get(name, {}).get("value") for name in _PACKAGE_FIELDS

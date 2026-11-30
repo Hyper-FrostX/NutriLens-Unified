@@ -1,7 +1,7 @@
 import re
 from typing import Any
 
-from app.services.ingredient_analysis import contains_exact_phrase
+from app.services.ingredient_analysis import contains_exact_phrase, match_allergen_text
 from app.services.personalized_analysis import profile_factors
 
 _GOAL_THRESHOLDS = {
@@ -74,13 +74,14 @@ def _label_text(data: Any) -> str:
         " ".join(data.ingredients or []),
         " ".join(data.allergens or []),
         " ".join(data.may_contain or []),
+        " ".join(getattr(data, "cross_contact", None) or []),
     ]
     corrections = data.label_corrections or {}
     if data.corrections_confirmed:
         sections.extend(
             str(value)
             for key, value in corrections.items()
-            if key in {"ingredients_text", "allergens", "may_contain"}
+            if key in {"ingredients_text", "allergens", "may_contain", "cross_contact"}
             and value is not None
         )
     return " ".join(sections).casefold()
@@ -156,7 +157,7 @@ def evaluate_product_suitability(
     if not ingredient_values and data.ingredients_text:
         from app.services.label_parser import split_ingredients_text
 
-        ingredient_values = split_ingredients_text(data.ingredients_text)
+        ingredient_values = split_ingredients_text(data.ingredients_text) or [data.ingredients_text]
 
     legacy_suitability = (
         (legacy_profile_analysis or {}).get("personal_suitability", {})
@@ -216,11 +217,31 @@ def evaluate_product_suitability(
             )
             missing.append(f"supported evidence for {condition}")
 
+    dietary_evidence = [
+        *ingredient_values, *(data.allergens or []), *(data.may_contain or []),
+        *(getattr(data, "cross_contact", None) or []),
+    ]
     symbol_review = data.symbol_review if data.corrections_confirmed else None
+    direct_ingredients = [*ingredient_values, *(data.allergens or [])]
+    animal_ingredients = ("Fish", "Shellfish", "gelatin", "chicken", "beef", "pork", "lard")
+    non_vegetarian = [item for item in direct_ingredients if any(
+        match_allergen_text(term, item) for term in animal_ingredients
+    )]
+    non_vegan = non_vegetarian + [item for item in direct_ingredients if any(
+        match_allergen_text(term, item) for term in ("Dairy", "Eggs", "honey")
+    )]
     preference_text = text
     for preference in profile["dietary_preferences"]:
         normalized = preference.casefold()
-        if normalized == "vegetarian":
+        restricted = {"vegetarian": non_vegetarian, "vegan": non_vegan}.get(normalized)
+        if restricted:
+            assessments.append(_assessment(
+                f"dietary_preference:{preference}",
+                "potential_conflict",
+                "Ingredient or allergen text indicates a possible conflict with this dietary preference.",
+                {"matched_label_text": list(dict.fromkeys(restricted))},
+            ))
+        elif normalized == "vegetarian":
             if symbol_review == "NON_VEGETARIAN" or re.search(
                 r"\bnon[\s-]?vegetarian\b", preference_text
             ):
@@ -308,9 +329,9 @@ def evaluate_product_suitability(
                 else ""
             )
             if terms and any(
-                contains_exact_phrase(term, ingredient)
+                match_allergen_text(term, ingredient)
                 for term in terms[:1]
-                for ingredient in ingredient_values
+                for ingredient in dietary_evidence
             ):
                 assessments.append(
                     _assessment(

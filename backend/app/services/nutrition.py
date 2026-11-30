@@ -256,6 +256,13 @@ def calculate_health_score(
         "total": len(HEALTH_SCORE_WEIGHTS),
         "text": f"{len(valid_categories)} of {len(HEALTH_SCORE_WEIGHTS)} nutrient categories assessed",
     }
+    missing = [
+        label for key, label in (("sugars", "total or added sugar"), ("sodium", "sodium or salt"),
+                                ("saturated_fat", "saturated fat"))
+        if key not in {item[0] for item in category_inputs}
+    ]
+    if missing:
+        unavailable_reasons.append(f"Missing usable label values for {', '.join(missing)}.")
     factors = []
     total_penalty = 0.0
     factor_basis = (
@@ -307,13 +314,27 @@ def calculate_health_score(
             "score": None,
             "data_completeness": completeness,
             "factors": factors,
+            "missing_categories": missing,
             "explanation": " ".join(unavailable_reasons),
             "formula": HEALTH_SCORE_FORMULA,
         }
 
+    score = max(0, round(100 - total_penalty))
+    missing_weight = sum(
+        weight for category, weight in HEALTH_SCORE_WEIGHTS.items()
+        if category not in {factor["category"] for factor in factors}
+    )
+    score_interval = {
+        "min": max(0, round(100 - total_penalty - missing_weight)),
+        "max": score,
+    }
     return {
         "status": "available",
-        "score": max(0, round(100 - total_penalty)),
+        "score": score,
+        "coverage": "partial" if missing_weight else "full",
+        "score_interval": score_interval,
+        "classification": None if missing_weight else "Higher" if score >= 75 else "Moderate" if score >= 45 else "Lower",
+        "missing_categories": missing,
         "data_completeness": completeness,
         "factors": factors,
         "explanation": (

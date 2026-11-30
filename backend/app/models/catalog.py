@@ -60,6 +60,7 @@ class Product(Base):
     source_product_id: Mapped[str | None] = mapped_column(String(240))
     source_url: Mapped[str | None] = mapped_column(String(2048))
     source_license: Mapped[str | None] = mapped_column(String(240))
+    verified_on: Mapped[date | None] = mapped_column(Date)
     source_updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )

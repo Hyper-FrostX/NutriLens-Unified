@@ -51,6 +51,7 @@ def configure_label(state):
         IngredientKnowledgeRepository,
     )
     from app.security.tokens import get_jwt_secret_key
+    from app.services.product_import import seed_reference_products
     from main import app
 
     get_jwt_secret_key()
@@ -58,6 +59,7 @@ def configure_label(state):
     command.upgrade(Config(str(LABEL / "alembic.ini")), "head")
     with get_session_factory()() as session:
         IngredientKnowledgeRepository.seed_curated_data(session)
+        seed_reference_products(session)
     return app
 
 

@@ -12,6 +12,7 @@ export function buildLabelCorrections(review) {
     ingredients_text: review.ingredientsText,
     allergens: review.declaredAllergenText,
     may_contain: review.mayContainText,
+    cross_contact: review.crossContactText,
     nutrients: {
       ...review.nutrients,
       ...Object.fromEntries(
@@ -47,6 +48,7 @@ export function buildProductAnalysisPayload({
   declaredAllergenText = "",
   ingredientsText,
   mayContainText,
+  crossContactText = "",
   nutrients,
   nutrientUnits = {},
   additionalNutrients = {},
@@ -70,7 +72,7 @@ export function buildProductAnalysisPayload({
       servings_per_package: servingsPerPackage,
     }).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.trim()])),
     label_text: labelText.trim() || null,
-    product_category: productCategory,
+    product_category: productCategory?.trim() || null,
     label_corrections: labelCorrections,
     corrections_confirmed: Boolean(correctionsConfirmed),
     extraction_metadata: extractionMetadata,
@@ -79,6 +81,7 @@ export function buildProductAnalysisPayload({
     may_contain_text: mayContainText.trim() || null,
     allergens: splitDeclarationText(declaredAllergenText),
     may_contain: splitDeclarationText(mayContainText),
+    cross_contact: splitDeclarationText(crossContactText),
     basis: basis || null,
     units: Object.fromEntries(
       nutrientFields.map((field) => [

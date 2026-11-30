@@ -1,5 +1,7 @@
 # LabelLens integration and verification
 
+See the [November 30 advanced LabelLens benchmark and verification report](ADVANCED-LABEL-VERIFICATION.md) for the expanded catalog, OCR measurements, and score coverage checks.
+
 ## Packaging photo repair
 
 Verified on Windows on November 29, 2026 against the fetched `3e91fb6` baseline. The standard gateway runs at `http://127.0.0.1:8000` with the normal application database and the existing CUDA inference configuration. A second gateway used CPU inference, a separate SQLite state directory, and blocked non-loopback Python DNS and socket connections. Chrome sent internet traffic to an unreachable proxy on both walkthroughs.

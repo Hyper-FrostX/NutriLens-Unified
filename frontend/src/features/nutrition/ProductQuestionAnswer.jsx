@@ -20,11 +20,14 @@ function AnswerEvidence({ intent, evidence }) {
       rows = getAllergenFindings({
         declared: { label_text: evidence.declared_allergens, matches: evidence.declared_matches },
         may_contain: { label_text: evidence.may_contain, matches: evidence.may_contain_matches },
+        cross_contact: { label_text: evidence.cross_contact, matches: evidence.cross_contact_matches },
       }).groups.filter(({ values }) => values.length).map(({ title, values }) => title + " · " + values.join(", "));
       break;
     case "nutrition": {
       const { score } = getHealthScore(evidence.health_score);
-      if (score !== null) rows.push("Health Score · " + score + " / 100");
+      const interval = evidence.health_score?.coverage === "partial" && evidence.health_score.score_interval;
+      if (interval) rows.push("Partial Health Score · " + interval.min + "–" + interval.max + " / 100");
+      else if (score !== null) rows.push("Health Score · " + score + " / 100");
       for (const nutrient of evidence.excess_nutrients ?? []) {
         const metric = excessMetrics.find(({ name }) => name === nutrient.nutrient);
         const amount = getLabelAmount(nutrient);

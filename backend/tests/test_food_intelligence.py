@@ -205,9 +205,10 @@ def test_daily_targets_are_reported_as_contributions_not_suitability_claims():
     ] == 12.5
 
 
-def test_goal_ranked_alternatives_use_real_comparable_values_and_flag_profile():
+def test_goal_ranked_alternatives_exclude_known_ingredient_conflicts():
     data = ProductAnalysisInput(
         product_name="Current bar",
+        product_category="protein bars",
         basis="per_100g",
         sugar_g=20,
         sugar_unit="g",
@@ -223,6 +224,8 @@ def test_goal_ranked_alternatives_use_real_comparable_values_and_flag_profile():
                 "product_name": "Lower sugar stored bar",
                 "input": {
                     "basis": "per_100g",
+                    "product_category": "protein bars",
+                    "corrections_confirmed": True,
                     "sugar_g": 10,
                     "sugar_unit": "g",
                     "sodium_mg": 600,
@@ -244,22 +247,19 @@ def test_goal_ranked_alternatives_use_real_comparable_values_and_flag_profile():
         current_user=user,
     )
 
-    assert result["status"] == "POTENTIAL_ALTERNATIVES"
+    assert result["status"] == "NOT_AVAILABLE"
     assert result["recommendation_goal"] == "lower_sugar"
-    recommendation = result["items"][0]
-    assert recommendation["product"] == "Lower sugar stored bar"
-    assert recommendation["tradeoffs"][0]["nutrient"] == "sodium_mg"
-    assert recommendation["profile_compatibility"] == "POTENTIAL_CONFLICT"
-    assert recommendation["source_provenance"] == "user_saved_analysis"
-    assert recommendation["ingredient_transparency"]["ingredient_list"] == "provided"
-    assert recommendation["nutritional_values_considered"]
-    assert recommendation["data_completeness"]["missing_nutrients"]
+    assert result["items"] == []
+    assert "Compare protein bars" in result["general_guidance"]
+
 
 
 def _recommendation_input(name, *, sugar, sodium, saturated, calories, protein, fiber):
     return {
         "product_name": name,
         "basis": "per_100g",
+        "product_category": "protein bars",
+        "corrections_confirmed": True,
         "sugar_g": sugar,
         "sugar_unit": "g",
         "added_sugar_g": max(sugar - 2, 0),
@@ -333,6 +333,7 @@ def test_recommendations_rank_real_records_for_supported_goals(goal, candidate_v
 def test_recommendations_normalize_stated_servings_and_report_incompatible_missing_data():
     current = ProductAnalysisInput(
         product_name="Serving-sized bar",
+        product_category="protein bars",
         basis="per_serving",
         serving_size_text="40 g",
         sugar_g=8,
@@ -344,6 +345,8 @@ def test_recommendations_normalize_stated_servings_and_report_incompatible_missi
     serving_candidate = {
         "product_name": "Per 100 g bar",
         "basis": "per_100g",
+        "product_category": "protein bars",
+        "corrections_confirmed": True,
         "sugar_g": 15,
         "sugar_unit": "g",
         "sodium_mg": 500,
@@ -375,6 +378,8 @@ def test_recommendations_normalize_stated_servings_and_report_incompatible_missi
                 "input": {
                     "product_name": "Incomplete bar",
                     "basis": "per_100g",
+                    "product_category": "protein bars",
+                    "corrections_confirmed": True,
                     "sugar_g": 10,
                     "sugar_unit": "g",
                 },
@@ -388,6 +393,7 @@ def test_recommendations_normalize_stated_servings_and_report_incompatible_missi
 def test_saved_profile_goal_ranks_real_alternatives_without_claiming_suitability():
     data = ProductAnalysisInput(
         product_name="Current bar",
+        product_category="protein bars",
         basis="per_100g",
         sugar_g=20,
         sugar_unit="g",
@@ -402,13 +408,14 @@ def test_saved_profile_goal_ranks_real_alternatives_without_claiming_suitability
                 "product_name": "Stored vegetarian bar",
                 "input": {
                     "basis": "per_100g",
+                    "product_category": "protein bars",
+                    "corrections_confirmed": True,
                     "sugar_g": 10,
                     "sugar_unit": "g",
                     "sodium_mg": 500,
                     "sodium_unit": "mg",
                     "label_text": "Vegetarian",
                     "symbol_review": "VEGETARIAN",
-                    "corrections_confirmed": True,
                 },
             }
         ],

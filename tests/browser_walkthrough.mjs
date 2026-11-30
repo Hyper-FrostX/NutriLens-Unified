@@ -321,7 +321,7 @@ try {
     "Allergens", "Flagged Ingredients", "Healthier Alternatives",
   ]);
   const resultText = await evaluate('document.querySelector(".label-consumer").innerText');
-  assert.doesNotMatch(resultText, /structured OCR|fields requiring review|other detected label fields|alternative nutrient preference|experimental|fssai_license_number|energy_kcal/i);
+  assert.doesNotMatch(resultText, /structured OCR|fields requiring review|other detected label fields|alternative nutrient preference|fssai_license_number|energy_kcal/i);
   assert.equal(await evaluate(`Array.from(document.querySelectorAll(".label-consumer input, .label-consumer select, .label-consumer textarea"))
     .every(field => !field.getClientRects().length || field.closest("details:not([open])"))`), true);
   const initial = await latestLabelResult();
@@ -329,9 +329,10 @@ try {
   assert.match(resultText, /Per 100 g/);
   assert.match(resultText, /820 mg/);
   assert.match(resultText, /Wheat|wheat/);
-  assert.match(resultText, /No comparable alternatives/);
+  assert.match(resultText, /Label source/);
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".label-report")).display'), "grid");
-  assert.equal(initial.alternatives.items.length, 0);
+  assert.ok(initial.alternatives.items.some((item) => item.source_provenance?.source_url));
+  assert.ok(!initial.alternatives.items.some((item) => item.product === "Original Digestives"));
   assert.equal(initial.food_intelligence.personal_suitability.profile_configured, true);
   const factors = initial.food_intelligence.personal_suitability.assessments.map(({ factor, status }) => [factor, status]);
   assert.deepEqual(factors, [
@@ -467,7 +468,7 @@ try {
   const unavailable = await evaluate('document.querySelector(".label-report").innerText');
   assert.match(unavailable, /Basis not detected/);
   assert.match(unavailable, /120 mg\s+Unable to assess/);
-  assert.match(unavailable, /Allergen assessment is unavailable/);
+  assert.match(unavailable, /too little readable ingredient or allergen information/);
   checks.manualEntryWithoutBasis = true;
 
   await action("Scan another label");

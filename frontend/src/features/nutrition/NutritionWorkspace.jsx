@@ -197,11 +197,11 @@ export default function NutritionWorkspace({
     const payload = buildProductAnalysisPayload({
       ...values,
       explanationLevel,
-      labelText: source?.scan_outcome === "review_required" ? "" : source?.ocr_text?.slice(0, 20000) ?? "",
+      labelText: source?.validation?.identity_conflict ? "" : source?.ocr_text?.slice(0, 20000) ?? "",
       extractionMetadata: metadata(source),
       scanPreferences: hasPreferences || preferences.profileLoaded ? preferences : null,
       labelCorrections: confirmed ? buildLabelCorrections(values) : {},
-      correctionsConfirmed: confirmed && Boolean(source),
+      correctionsConfirmed: confirmed,
     });
     const options = { method: "POST", signal, headers: { "Content-Type": "application/json" } };
     const response = await fetch(apiBaseUrl + "/analyze/product", {
@@ -273,10 +273,7 @@ export default function NutritionWorkspace({
       if (data.scan_outcome === "insufficient" || data.validation?.identity_conflict) return;
       setScanPhase("Preparing your nutrition report…");
       const values = prepareReviewData(data);
-      setReport(await analyze({
-        ...values,
-        ingredientsText: data.ingredients === null ? "" : values.ingredientsText,
-      }, data, false, signal));
+      setReport(await analyze(values, data, false, signal));
       setShowUpload(false);
     }, setError);
   }
@@ -285,7 +282,7 @@ export default function NutritionWorkspace({
     return runRequest(async (signal) => {
       const source = visibleReport?.source ?? extraction;
       const hasValues = [values.productName, values.ingredientsText, values.declaredAllergenText,
-        values.mayContainText, values.brand, values.netQuantity, values.dietaryDeclaration, values.servingsPerPackage,
+        values.mayContainText, values.crossContactText, values.productCategory, values.brand, values.netQuantity, values.dietaryDeclaration, values.servingsPerPackage,
         ...Object.values(values.nutrients), ...Object.values(values.additionalNutrients).map(({ value }) => value)]
         .some((value) => value?.trim());
       if (!hasValues) throw new Error("Enter a product detail, ingredient or nutrition value to start the analysis.");

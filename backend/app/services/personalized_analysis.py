@@ -87,6 +87,7 @@ def _collect_allergen_findings(
     declared_allergens: Sequence[str] | None,
     may_contain: Sequence[str] | None,
     knowledge_records: list[dict] | None,
+    cross_contact: Sequence[str] | None = None,
 ) -> list[dict]:
     findings = []
     seen = set()
@@ -96,7 +97,7 @@ def _collect_allergen_findings(
         if key in seen:
             return
         seen.add(key)
-        precautionary = source == "may_contain_statement"
+        precautionary = source in {"may_contain_statement", "cross_contact"}
         findings.append(
             {
                 "allergen": allergen,
@@ -148,6 +149,9 @@ def _collect_allergen_findings(
                 knowledge_records=knowledge_records,
             ):
                 add_finding(allergen, "may_contain_statement", declaration)
+        for declaration in _as_text_items(cross_contact):
+            if match_allergen_text(allergen, declaration, knowledge_records=knowledge_records):
+                add_finding(allergen, "cross_contact", declaration)
     return findings
 
 
@@ -403,7 +407,7 @@ def analyze_personalized_label(
     ingredient_items = getattr(data, "ingredients", None)
     ingredients_text = data.ingredients_text
     if ingredient_items is None and ingredients_text is not None:
-        ingredient_items = split_ingredients_text(ingredients_text)
+        ingredient_items = split_ingredients_text(ingredients_text) or [ingredients_text]
     ingredient_items = _expanded_ingredient_items(
         ingredient_items,
         knowledge_records,
@@ -412,13 +416,15 @@ def analyze_personalized_label(
     declared_allergens = data.allergens
     may_contain = data.may_contain
     ingredient_text_available = bool(ingredient_items)
-    allergen_declarations_available = bool(declared_allergens or may_contain)
+    cross_contact = getattr(data, "cross_contact", None)
+    allergen_declarations_available = bool(declared_allergens or may_contain or cross_contact)
     allergen_findings = _collect_allergen_findings(
         allergen_names=allergens,
         ingredient_items=ingredient_items,
         declared_allergens=declared_allergens,
         may_contain=may_contain,
         knowledge_records=knowledge_records,
+        cross_contact=cross_contact,
     )
 
     allergen_missing = []
@@ -442,7 +448,7 @@ def analyze_personalized_label(
         allergen_findings=allergen_findings,
         ingredient_items=ingredient_items,
         declared_allergens=declared_allergens,
-        may_contain=may_contain,
+        may_contain=[*(may_contain or []), *(cross_contact or [])],
         ingredient_text_available=ingredient_text_available,
         allergen_declarations_available=allergen_declarations_available,
         excess_nutrients=general_analysis["excess_nutrients"],

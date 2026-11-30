@@ -57,7 +57,16 @@ export function getExcessAssessment(row, basis) {
 }
 
 function uniqueText(values) {
-  return [...new Set((values ?? []).filter((value) => typeof value === "string" && value.trim()).map((value) => value.trim()))];
+  const normalized = (values ?? [])
+    .filter((value) => typeof value === "string")
+    .map((value) => value.replace(/\s*[.:-]+\s*$/, "").trim())
+    .filter((value) => value && !/^[-.\s]+$/.test(value));
+  const labels = new Map();
+  for (const value of normalized) {
+    const key = value.toLowerCase();
+    if (!labels.has(key)) labels.set(key, value);
+  }
+  return [...labels.values()];
 }
 
 function declarationText(section) {
@@ -66,13 +75,40 @@ function declarationText(section) {
 }
 
 export function getAllergenFindings(allergens, missingFields = []) {
+  const normalizeNames = (values) => uniqueText(values)
+    .map((value) => value
+      .replace(/\b(?:and|&)\b/gi, ", ")
+      .replace(/\b(?:wheat and milk)\b/i, "Wheat, Milk")
+      .replace(/\bmilk\s*\d+\s*\.$/i, "Milk"))
+    .flatMap((value) => value.split(/\s*(?:[,;/]|\band\b)\s*/i))
+    .map((value) => value.trim())
+    .filter((value) => value && !/^\d/.test(value))
+    .map((value) => ({
+      wheat: "Wheat",
+      milk: "Milk",
+      dairy: "Dairy",
+      gluten: "Gluten",
+      soy: "Soy",
+      eggs: "Eggs",
+      peanut: "Peanuts",
+      peanuts: "Peanuts",
+      sesame: "Sesame",
+    }[value.toLowerCase()] || value.replace(/\b\w/g, (char) => char.toUpperCase())));
+  const declared = uniqueText(declarationText(allergens?.declared ?? allergens?.declared_allergens))
+    .map((value) => value.replace(/\s*[.:-]+\s*$/, "").trim())
+    .filter((value) => value && !/^\d/.test(value));
+  const ingredient = normalizeNames((allergens?.ingredient_matches ?? [])
+    .map(({ allergen, matched_text }) => allergen || matched_text));
   return {
     groups: [
-      { title: "Declared", values: declarationText(allergens?.declared ?? allergens?.declared_allergens) },
-      { title: "Found in ingredients", values: uniqueText(allergens?.ingredient_matches?.map((match) => match.allergen)) },
-      { title: "May contain", values: declarationText(allergens?.may_contain) },
+      { title: "Declared", values: uniqueText(declared) },
+      { title: "Found in ingredients", values: uniqueText(ingredient) },
+      { title: "May contain", values: normalizeNames(declarationText(allergens?.may_contain)) },
+      { title: "Cross-contamination warnings", values: normalizeNames(declarationText(allergens?.cross_contact)) },
     ],
-    incomplete: !allergens || Boolean(missingFields?.some((field) => field === "ingredients" || field === "allergen_declarations")),
+    incomplete: !allergens || (allergens.status
+      ? !allergens.ingredients_available
+      : Boolean(missingFields?.some((field) => field === "ingredients" || field === "allergen_declarations"))),
   };
 }
 
@@ -117,7 +153,15 @@ function comparison(item) {
 
 export function getHealthierAlternatives(alternatives) {
   return (alternatives?.items ?? []).flatMap((item) => {
-    const advantages = item.improvements?.map(comparison).filter(Boolean) ?? [];
+    const priorities = {
+      lower_sugar: "sugar_g", lower_sodium: "sodium_mg", lower_saturated_fat: "saturated_fat_g",
+      lower_calories: "energy_kcal", higher_fiber: "fiber_g", higher_protein: "protein_g",
+    };
+    const order = [priorities[item.recommendation_goal], "sugar_g", "sodium_mg", "saturated_fat_g",
+      "added_sugar_g", "fiber_g", "protein_g", "energy_kcal"];
+    const rank = (nutrient) => order.includes(nutrient) ? order.indexOf(nutrient) : order.length;
+    const advantages = [...(item.improvements ?? [])]
+      .sort((a, b) => rank(a.nutrient) - rank(b.nutrient)).map(comparison).filter(Boolean);
     if (typeof item.product !== "string" || !item.product.trim() || !advantages.length) return [];
     return [{
       name: item.product,
@@ -125,7 +169,11 @@ export function getHealthierAlternatives(alternatives) {
       image: typeof item.image_url === "string" && /^https?:\/\//.test(item.image_url) ? item.image_url : "",
       advantages,
       tradeoffs: item.tradeoffs?.map(comparison).filter(Boolean) ?? [],
-      reason: item.selection_reasons?.find((reason) => typeof reason === "string" && reason.startsWith("Improves ")),
+      source: /^https:\/\//.test(item.source_provenance?.source_url ?? "") ? item.source_provenance : null,
+      fromHistory: item.source_provenance === "user_saved_analysis",
+      allergenEvidenceIncomplete: item.ingredient_transparency?.ingredient_list !== "provided"
+        || item.ingredient_transparency?.may_contain !== "provided",
+      needsReview: item.profile_compatibility === "NEEDS_REVIEW",
     }];
   }).slice(0, 3);
 }
