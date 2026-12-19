@@ -11,7 +11,7 @@ import {
   normalizeProductAnalysisResponse,
   toLegacyLabelPayload,
 } from "../src/features/nutrition/productAnalysisUtils.js";
-import { prepareReviewData } from "../src/features/nutrition/nutritionUtils.js";
+import { prepareReviewData, retainUncertainNutrition } from "../src/features/nutrition/nutritionUtils.js";
 
 const nutrients = {
   sugar_g: "4.5",
@@ -19,6 +19,32 @@ const nutrients = {
   sodium_mg: "80",
   saturated_fat_g: "1",
 };
+
+test("retains qualified and disputed source readings without replacing exact report values", () => {
+  assert.deepEqual(retainUncertainNutrition([
+    { basis: "per_100g", nutrients: {
+      sugar_g: { value: 8, unit: "g" },
+      protein_g: { value: null, unit: "g", issue: "missing" },
+      saturated_fat_g: {
+        value: null, limit: 0.1, unit: "g", qualifier: "less_than",
+        source_text: "Saturated fat (not more than) 0.1 g",
+      },
+      trans_fat_g: { value: null, unit: "g", qualifier: "trace", source_text: "Trans fat traces" },
+      sodium_mg: { value: null, unit: "mg", issue: "conflicting", source_text: "Sodium" },
+    } },
+  ]), [{
+    basis: "per_100g",
+    nutrients: {
+      saturated_fat_g: {
+        value: null, limit: 0.1, unit: "g", qualifier: "less_than",
+        source_text: "Saturated fat (not more than) 0.1 g",
+      },
+      trans_fat_g: { value: null, unit: "g", qualifier: "trace", source_text: "Trans fat traces" },
+      sodium_mg: { value: null, unit: "mg", issue: "conflicting", source_text: "Sodium" },
+    },
+  }]);
+  assert.deepEqual(retainUncertainNutrition(null), []);
+});
 
 test("builds the product request with separate allergen text and explicit units", () => {
   const payload = buildProductAnalysisPayload({
@@ -155,6 +181,31 @@ test("reports missing backend statuses and only falls back for unavailable route
   assert.equal(isRouteUnavailableStatus(422), false);
 });
 
+test("uses an explicit preference snapshot when rebuilding an existing report", () => {
+  const removedDairy = buildProductAnalysisPayload({
+    productName: "Oat bar",
+    ingredientsText: "oats",
+    mayContainText: "",
+    nutrients,
+    basis: "per_100g",
+    servingSize: "100 g",
+    explanationLevel: "beginner",
+    scanPreferences: {
+      healthConditions: ["Diabetes"],
+      allergens: [],
+      dietaryPreferences: ["Vegetarian"],
+      nutritionGoals: ["lower_sodium"],
+    },
+  });
+
+  assert.deepEqual(removedDairy.scan_preferences, {
+    health_conditions: ["Diabetes"],
+    allergens: [],
+    dietary_preferences: ["Vegetarian"],
+    nutrition_goals: ["lower_sodium"],
+  });
+});
+
 test("labels AI-generated explanations separately from deterministic fallback", () => {
   assert.equal(
     getAssistantModeLabel({
@@ -237,6 +288,7 @@ test("sends a selected alternatives goal without changing the product-analysis f
 test("builds a complete correction record from the explicitly reviewed form values", () => {
   const corrections = buildLabelCorrections({
     productName: "Reviewed bar",
+    productCategory: "protein bars",
     basis: "per_100g",
     servingSize: "30 g",
     ingredientsText: "oats, honey",
@@ -252,6 +304,7 @@ test("builds a complete correction record from the explicitly reviewed form valu
 
   assert.deepEqual(corrections, {
     product_name: "Reviewed bar",
+    product_category: "protein bars",
     basis: "per_100g",
     serving_size_text: "30 g",
     ingredients_text: "oats, honey",

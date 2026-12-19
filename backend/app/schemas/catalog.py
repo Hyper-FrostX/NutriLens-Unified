@@ -8,6 +8,30 @@ from app.models.enums import NutrientBasis
 from app.schemas.common import ORMRead
 
 
+def validated_gtin(value: str) -> str:
+    normalized = value.strip()
+    if len(normalized) not in {8, 12, 13, 14} or not re.fullmatch(r"[0-9]+", normalized):
+        raise ValueError("Barcode must be an 8-, 12-, 13- or 14-digit GTIN.")
+    digits = [int(digit) for digit in normalized]
+    if not any(digits):
+        raise ValueError("Barcode must identify a nonzero trade item.")
+    checksum = sum(
+        digit * (3 if offset % 2 == 0 else 1)
+        for offset, digit in enumerate(reversed(digits[:-1]))
+    )
+    if (10 - checksum % 10) % 10 != digits[-1]:
+        raise ValueError("Barcode check digit is invalid.")
+    return normalized
+
+
+def canonical_gtin(value: str | None) -> str | None:
+    """Return the 14-digit comparison key for a valid retail GTIN."""
+    try:
+        return validated_gtin(value).zfill(14) if value else None
+    except ValueError:
+        return None
+
+
 class IngredientRead(ORMRead):
     id: int
     canonical_name: str
@@ -58,6 +82,7 @@ class ProductRead(ORMRead):
     product_name: str
     brand: str | None
     barcode: str | None
+    barcode_source_url: str | None = None
     category: str | None
     image_url: str | None
     serving_size_text: str | None
@@ -145,6 +170,7 @@ class ProductImportInput(BaseModel):
     product_name: str = Field(min_length=1, max_length=240)
     brand: str | None = Field(default=None, max_length=160)
     barcode: str | None = Field(default=None, max_length=32)
+    barcode_source_url: HttpUrl | None = None
     category: str | None = Field(default=None, max_length=120)
     image_url: HttpUrl | None = None
     serving_size_text: str | None = Field(default=None, max_length=120)
@@ -158,6 +184,8 @@ class ProductImportInput(BaseModel):
     source_license: str = Field(min_length=1, max_length=240)
     source_updated_at: datetime | None = None
     verified_on: date | None = None
+    verification_level: str | None = Field(default=None, pattern="^(manufacturer|curated|community|user_confirmed)$")
+    source_metadata: dict | None = None
 
     @field_validator("product_name", "source_name", "source_product_id", "source_license")
     @classmethod
@@ -170,21 +198,7 @@ class ProductImportInput(BaseModel):
     @field_validator("barcode")
     @classmethod
     def validate_barcode(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        normalized = value.strip()
-        if not re.fullmatch(r"\d{8,14}", normalized):
-            raise ValueError("Product barcode must contain 8-14 digits.")
-        if len(normalized) not in {8, 12, 13, 14}:
-            raise ValueError("Product barcode must use a supported GTIN length.")
-        digits = [int(digit) for digit in normalized]
-        checksum = sum(
-            digit * (3 if offset % 2 == 0 else 1)
-            for offset, digit in enumerate(reversed(digits[:-1]))
-        )
-        if (10 - checksum % 10) % 10 != digits[-1]:
-            raise ValueError("Product barcode check digit is invalid.")
-        return normalized
+        return validated_gtin(value) if value is not None else None
 
     @field_validator("declared_allergens", "may_contain")
     @classmethod
@@ -196,7 +210,17 @@ class ProductImportInput(BaseModel):
 
     @model_validator(mode="after")
     def require_unique_nutrients(self):
+        if self.barcode_source_url and not self.barcode:
+            raise ValueError("Barcode evidence requires a GTIN.")
         keys = [(item.nutrient_name, item.basis) for item in self.nutrients]
         if len(set(keys)) != len(keys):
             raise ValueError("Imported nutrient names and bases must be unique.")
+        if self.verification_level == "community":
+            completeness = (self.source_metadata or {}).get("completeness")
+            try:
+                completeness = float(completeness)
+            except (TypeError, ValueError):
+                completeness = 0
+            if completeness < 0.70 or len({item.nutrient_name for item in self.nutrients}) < 4:
+                raise ValueError("Community catalog records require at least 70% completeness and four nutrients.")
         return self

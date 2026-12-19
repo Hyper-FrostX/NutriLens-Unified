@@ -9,7 +9,11 @@ from app.services.food_scoring import (
 )
 from app.services.nutrition_intelligence import build_nutrition_intelligence
 from app.services.personalized_suitability import evaluate_product_suitability
-from app.services.product_analysis import _report_alternatives, answer_product_question
+from app.services.product_analysis import (
+    _report_alternatives,
+    analyze_product,
+    answer_product_question,
+)
 
 
 def test_normalizes_metric_serving_and_energy_units_without_crossing_bases():
@@ -32,7 +36,7 @@ def test_normalizes_metric_serving_and_energy_units_without_crossing_bases():
 
     assert intelligence["normalized_basis"] == "per_100g"
     assert intelligence["nutrient_density_per_100"]["sugar"]["value"] == 20
-    assert intelligence["nutrient_density_per_100"]["energy"]["value"] == 333.3333
+    assert intelligence["nutrient_density_per_100"]["energy"]["value"] == 100 / 30 * 100
     assert intelligence["per_serving"]["protein"]["value"] == 3
     assert intelligence["ratios"]["protein_g_per_100_kcal"] == 3
 
@@ -205,6 +209,20 @@ def test_daily_targets_are_reported_as_contributions_not_suitability_claims():
     ] == 12.5
 
 
+def test_kilojoules_preserve_the_energy_basis():
+    data = ProductAnalysisInput(
+        basis="per_100ml",
+        additional_nutrients={"energy_kj": {"value": 418.4, "unit": "kj"}},
+    )
+    density = build_nutrition_intelligence(data)
+    assert density["nutrient_density_per_100"]["energy"]["value"] == 100
+    assert density["per_serving"] == {}
+
+    stated_serving = build_nutrition_intelligence(data.model_copy(update={"serving_size_text": "250 ml"}))
+    assert stated_serving["per_serving"]["energy"]["value"] == 250
+    assert stated_serving["per_serving"]["energy"]["converted_from_kj"] is True
+
+
 def test_goal_ranked_alternatives_exclude_known_ingredient_conflicts():
     data = ProductAnalysisInput(
         product_name="Current bar",
@@ -278,6 +296,27 @@ def _recommendation_input(name, *, sugar, sodium, saturated, calories, protein, 
         "ingredients_text": "whole grain oats",
         "allergens": ["Milk"],
     }
+
+
+def test_combined_preferences_prioritize_supported_concerns_and_exclude_confirmed_conflicts():
+    current = _recommendation_input("Current bar", sugar=28, sodium=820, saturated=6, calories=420, protein=6, fiber=2)
+    alternatives = []
+    for name, sugar, sodium, protein, allergens in [
+        ("Both concerns", 12, 300, 10, []), ("Sugar with sodium trade-off", 8, 900, 14, []),
+        ("Protein only", 28, 820, 18, []), ("Milk conflict", 5, 200, 16, ["Milk"]),
+        ("Milk Chocolate bar with incomplete evidence", 5, 220, 16, []),
+    ]:
+        payload = _recommendation_input(name, sugar=sugar, sodium=sodium, saturated=6, calories=420, protein=protein, fiber=2)
+        alternatives.append({"product_name": name, "input": {**payload, "allergens": allergens}})
+    report = analyze_product(ProductAnalysisInput(**current, scan_preferences={
+        "health_conditions": ["Diabetes", "Hypertension"], "allergens": ["Dairy"],
+        "nutrition_goals": ["higher_protein"],
+    }), stored_products=alternatives)
+    result = report["alternatives"]
+    assert [item["product"] for item in result["items"]] == ["Both concerns", "Sugar with sodium trade-off"]
+    assert "lower_sugar" in result["comparison_goals"] and "lower_sodium" in result["comparison_goals"]
+    assert any(item["nutrient"] == "sodium_mg" for item in result["items"][1]["tradeoffs"])
+    assert result["items"][0]["profile_compatibility"] == "NEEDS_REVIEW"
 
 
 @pytest.mark.parametrize(

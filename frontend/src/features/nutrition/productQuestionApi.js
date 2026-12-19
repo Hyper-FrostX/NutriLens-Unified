@@ -6,6 +6,7 @@ export async function requestProductAnswer({
   productContext,
   explanationLevel,
   accessToken,
+  allowExternal = false,
   fetchImpl = globalThis.fetch,
   onLoadingChange = () => {},
   onAuthExpired = () => {},
@@ -18,25 +19,16 @@ export async function requestProductAnswer({
     question: productContext.question,
     context: productContext.context,
     explanation_level: explanationLevel === "expert" ? "detailed" : "standard",
+    ...(allowExternal ? { allow_external: true } : {}),
   });
-  const legacyBody = JSON.stringify({
-    question: productContext.question,
-    context: productContext.context,
-  });
+  const localPath = `${apiBaseUrl}/analyze/product/question`;
+  const options = { method: "POST", headers, body };
 
   onLoadingChange(true);
   try {
-    let response = await fetchImpl(`${apiBaseUrl}/analyze/product/ask`, {
-      method: "POST",
-      headers,
-      body,
-    });
-    if (isRouteUnavailableStatus(response.status)) {
-      response = await fetchImpl(`${apiBaseUrl}/analyze/product/question`, {
-        method: "POST",
-        headers,
-        body: legacyBody,
-      });
+    let response = await fetchImpl(allowExternal ? `${apiBaseUrl}/analyze/product/ask` : localPath, options);
+    if (allowExternal && isRouteUnavailableStatus(response.status)) {
+      response = await fetchImpl(localPath, options);
     }
     if (response.status === 401 && accessToken) {
       onAuthExpired();

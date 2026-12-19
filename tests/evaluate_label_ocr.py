@@ -2,9 +2,11 @@
 
 import argparse
 import json
+import math
 import re
 import statistics
 import sys
+from collections import Counter
 from io import BytesIO
 from pathlib import Path
 from time import perf_counter
@@ -66,6 +68,9 @@ def samples(cereal):
         exif = Image.Exif()
         exif[274] = 6
         yield "control_exif", pixels(source.rotate(90, expand=True), format="JPEG", exif=exif), baseline
+        reduced = source.copy()
+        reduced.thumbnail((640, 640))
+        yield "control_jpeg_reduced", pixels(reduced, format="JPEG", quality=55), baseline
         yield "control_blur_dim", pixels(ImageEnhance.Brightness(source.filter(ImageFilter.GaussianBlur(2))).enhance(.38)), baseline
         yield "control_ingredients", pixels(source.crop((45, 132, 1240, 247))), (None, {}, CONTROL_INGREDIENTS, None, None)
         yield "control_panel", pixels(source.crop((40, 255, 930, 735))), ("per_100g", CONTROL_NUTRIENTS, None, None, None)
@@ -156,11 +161,35 @@ def main():
         if args.only and name not in args.only:
             continue
         start = perf_counter()
-        extraction = extract_image_data(image)
-        row = evaluate(name, extraction, expected, perf_counter() - start, validate_extraction)
+        try:
+            extraction = extract_image_data(image)
+        except Exception as error:  # noqa: BLE001 - failed scans remain in the benchmark denominator.
+            row = {
+                "sample": name, "seconds": round(perf_counter() - start, 3), "outcome": "error",
+                "error": f"{type(error).__name__}: {error}", "detected": 0,
+                "fields_expected": len(expected[1]) if expected else 0, "correct_fields": 0,
+            }
+            if expected and expected[0]:
+                row["correct_basis"] = False
+            if expected and expected[2]:
+                row["ingredients"] = {"tp": 0, "fp": 0, "fn": len(expected[2])}
+            if expected and expected[3]:
+                row["correct_name"] = False
+        else:
+            row = evaluate(name, extraction, expected, perf_counter() - start, validate_extraction)
         rows.append(row)
         print(name, row["outcome"], row.get("correct_fields"), row["seconds"], flush=True)
-    summary = {"median_seconds": statistics.median(row["seconds"] for row in rows), "samples": rows}
+    if not rows:
+        parser.error("No cases matched the selected names")
+    durations = sorted(row["seconds"] for row in rows)
+    summary = {
+        "median_seconds": statistics.median(durations),
+        "p95_seconds": durations[math.ceil(len(durations) * .95) - 1],
+        "exact": sum(row.get("correct_fields", 0) for row in rows),
+        "expected": sum(row.get("fields_expected", 0) for row in rows),
+        "outcomes": dict(Counter(row["outcome"] for row in rows)),
+        "samples": rows,
+    }
     args.output.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
 

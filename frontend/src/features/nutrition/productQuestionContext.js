@@ -38,11 +38,25 @@ function limitText(value, maxLength) {
   return typeof value === "string" ? value.slice(0, maxLength) : value;
 }
 
+function nutritionEvidence(extraction, correctionsConfirmed) {
+  return correctionsConfirmed
+    ? []
+    : compactValue(extraction.nutrition_columns, {
+        maxDepth: 5,
+        maxEntries: 16,
+        maxItems: 12,
+        maxText: 500,
+      });
+}
+
 function buildQuestionContext(input, report, options) {
   const extraction = asRecord(input.extraction_metadata);
   const ingredients = asRecord(report.ingredients);
   const foodIntelligence = asRecord(report.food_intelligence);
+  const suitability = asRecord(foodIntelligence.personal_suitability);
   const nutritionIntelligence = asRecord(foodIntelligence.nutrition);
+  const nutrition = asRecord(report.nutrition);
+  const score = asRecord(nutrition.health_score);
   const allergenAnalysis = asRecord(report.allergen_analysis);
   const compliance = asRecord(report.compliance_report);
 
@@ -82,6 +96,7 @@ function buildQuestionContext(input, report, options) {
             };
           })
         : [],
+      nutrition_columns: nutritionEvidence(extraction, input.corrections_confirmed),
     },
     additional_nutrients: compactValue(input.additional_nutrients, options),
     sugar_g: input.sugar_g,
@@ -95,7 +110,23 @@ function buildQuestionContext(input, report, options) {
   };
   const reportContext = {
     product: compactValue(report.product, options),
-    nutrition: compactValue(report.nutrition, options),
+    nutrition: {
+      basis: nutrition.basis,
+      serving_size_text: limitText(nutrition.serving_size_text, 100),
+      reported_nutrients: compactValue(nutrition.reported_nutrients),
+      additional_nutrients: compactValue(nutrition.additional_nutrients),
+      excess_nutrients: nutrition.excess_nutrients?.slice(0, 8).map(({
+        nutrient, status, contribution_basis, project_reference_value, project_reference_unit, reference_kind,
+      }) => ({ nutrient, status, contribution_basis, project_reference_value, project_reference_unit, reference_kind })),
+      health_score: {
+        ...compactValue(score, options),
+        status: score.status,
+        score: score.score,
+        coverage: score.coverage,
+        score_interval: score.score_interval,
+        factors: score.factors?.slice(0, 3).map(({ nutrient, penalty }) => ({ nutrient, penalty })),
+      },
+    },
     food_intelligence: {
       nutrition: compactValue(
         {
@@ -104,17 +135,18 @@ function buildQuestionContext(input, report, options) {
           nutrient_density_per_100:
             nutritionIntelligence.nutrient_density_per_100,
           per_serving: nutritionIntelligence.per_serving,
+          per_package: nutritionIntelligence.per_package,
           observations: nutritionIntelligence.observations,
           missing_or_unusable_fields:
             nutritionIntelligence.missing_or_unusable_fields,
         },
-        options
+        { ...options, maxDepth: 4, maxEntries: 16 }
       ),
       scores: compactValue(foodIntelligence.scores, options),
-      personal_suitability: compactValue(
-        foodIntelligence.personal_suitability,
-        options
-      ),
+      personal_suitability: {
+        ...compactValue(suitability, options),
+        profile_configured: Boolean(suitability.profile_configured),
+      },
     },
     ingredients: {
       text: limitText(ingredients.text, 2_000),
@@ -150,7 +182,21 @@ function buildQuestionContext(input, report, options) {
 export function buildProductQuestionContext(inputValue, reportValue) {
   const input = asRecord(inputValue);
   const report = asRecord(reportValue);
+  const suitability = asRecord(asRecord(report.food_intelligence).personal_suitability);
+  const personalizedFindings = Array.isArray(suitability.assessments)
+    ? suitability.assessments.map(({ factor, concern_level, evidence_state, explanation, recommendation, nutrients, evidence, decision }) => ({
+      factor, concern_level, evidence_state,
+      decision: decision && { kind: decision.kind, title: limitText(decision.title, 110), focus_nutrient: decision.focus_nutrient },
+      explanation: limitText(explanation, 300),
+      recommendation: limitText(recommendation, 220),
+      nutrients: nutrients?.slice(0, 4).map(({ nutrient, label, value, unit, basis }) => ({ nutrient, label, value, unit, basis })),
+      evidence: (Array.isArray(evidence) ? evidence : asRecord(evidence).matches)?.slice(0, 3)
+        .map(({ matched_text }) => ({ matched_text: limitText(matched_text, 170) })),
+    }))
+    : [];
+  const personalization = personalizedFindings.length ? { personalized_findings: personalizedFindings } : {};
   const context = buildQuestionContext(input, report);
+  Object.assign(context, personalization);
   if (JSON.stringify(context).length <= MAX_CONTEXT_CHARS) return context;
 
   const reducedContext = buildQuestionContext(input, report, {
@@ -159,15 +205,26 @@ export function buildProductQuestionContext(inputValue, reportValue) {
     maxItems: 3,
     maxText: 120,
   });
+  Object.assign(reducedContext, personalization);
   if (JSON.stringify(reducedContext).length <= MAX_CONTEXT_CHARS) {
     return reducedContext;
   }
 
   return {
+    ...personalization,
     product_name: limitText(input.product_name, 200),
     basis: input.basis,
     ingredients_text: limitText(input.ingredients_text, 500),
     label_text: limitText(input.label_text, 500),
+    serving_size_text: limitText(input.serving_size_text, 100),
+    extraction_metadata: {
+      nutrition_columns: nutritionEvidence(asRecord(input.extraction_metadata), input.corrections_confirmed),
+    },
+    food_intelligence: {
+      personal_suitability: {
+        profile_configured: Boolean(asRecord(asRecord(report.food_intelligence).personal_suitability).profile_configured),
+      },
+    },
     sugar_g: input.sugar_g,
     added_sugar_g: input.added_sugar_g,
     sodium_mg: input.sodium_mg,
@@ -178,12 +235,7 @@ export function buildProductQuestionContext(inputValue, reportValue) {
       maxItems: 0,
       maxText: 100,
     }),
-    nutrition: compactValue(report.nutrition, {
-      maxDepth: 2,
-      maxEntries: 2,
-      maxItems: 0,
-      maxText: 100,
-    }),
+    nutrition: reducedContext.nutrition,
     ingredients: {
       text: limitText(asRecord(report.ingredients).text, 500),
     },

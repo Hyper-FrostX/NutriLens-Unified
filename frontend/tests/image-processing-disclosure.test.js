@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { IMAGE_PROCESSING_DISCLOSURE } from "../src/components/imageProcessingDisclosureText.js";
+import { IMAGE_PROCESSING_DISCLOSURE, LABEL_SCAN_DISCLOSURES } from "../src/components/imageProcessingDisclosureText.js";
 
-test("disclosure states local OCR and conditional Google Gemini image processing", () => {
+test("each scan mode describes where the photos are processed", () => {
   assert.match(IMAGE_PROCESSING_DISCLOSURE, /local OCR/);
-  assert.match(IMAGE_PROCESSING_DISCLOSURE, /If Gemini Vision is enabled/);
-  assert.match(IMAGE_PROCESSING_DISCLOSURE, /sent to Google Gemini/);
+  assert.match(LABEL_SCAN_DISCLOSURES.offline, /without internet access/);
+  assert.match(LABEL_SCAN_DISCLOSURES.ai, /sends your label photos to Google Gemini/);
 });

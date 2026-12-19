@@ -649,30 +649,39 @@ def match_allergen_text(
     *,
     knowledge_records: list[dict] | None = None,
 ) -> str | None:
-    records = _catalog_records(knowledge_records)
-    allergen_records = [
-        record for record in records if record.get("__allergen_catalog__")
-    ]
+    from app.services.ingredient_allergen_aliases import ALLERGEN_ALIASES
+
     normalized_target = _normalize(allergen_name)
-    aliases = [allergen_name]
-    for record in allergen_records:
-        record_names = [
-            record["canonical_name"],
-            *record.get("aliases", []),
-        ]
-        if any(_normalize(name) == normalized_target for name in record_names):
-            aliases = record_names
-            break
-    for alias in sorted(aliases, key=len, reverse=True):
-        candidate = text
-        if normalized_target in {"dairy", "milk", "butter", "cream", "cheese"} or aliases[0] == "Dairy":
-            # Plant analogues and cocoa butter do not name a dairy ingredient.
-            candidate = re.sub(
-                r"\b(?:soy(?:a|bean)?|coconut|almond|cashew|oat|rice|pea|plant(?:[- ]based)?|nut)[ -]+"
-                r"(?:milk|butter|cream|cheese|yogh?urt)\b|\b(?:cocoa|cacao|peanut|shea)\s+butter\b|"
-                r"\bcream of tartar\b", "", candidate, flags=re.I,
-            )
-        if contains_exact_phrase(candidate, alias):
+    records = dict(ALLERGEN_ALIASES)
+    for record in knowledge_records or ():
+        if record.get("__allergen_catalog__"):
+            name = record["canonical_name"]
+            records[name] = (*records.get(name, ()), *record.get("aliases", ()))
+    canonical = next((name for name in records if _normalize(name) == normalized_target), None)
+    if canonical is None:
+        canonical = next((
+            name for name, aliases in records.items()
+            if any(_normalize(alias) == normalized_target for alias in aliases)
+        ), allergen_name)
+    candidate = text
+    if canonical == "Dairy":
+        candidate = re.sub(
+            r"\b(?:soy(?:a|bean)?|coconut|almond|cashew|oat|rice|pea|plant(?:[- ]based)?|nut)[ -]+"
+            r"(?:milk|butter|cream|cheese|yogh?urt)\b|\b(?:cocoa|cacao|peanut|shea)\s+butter\b|"
+            r"\b(?:cream of (?:tartar|coconut)|butter beans?)\b", "", candidate, flags=re.I,
+        )
+    for alias in sorted({canonical, *records.get(canonical, ())}, key=lambda name: (-len(name), name)):
+        # A generic "nut" mention within "ground nut" refers to peanuts.
+        # Keep specific tree-nut names and other mentions in the same list.
+        alias_text = re.sub(r"\bground[\s_-]+nuts?\b", "peanut", candidate, flags=re.I) if (
+            canonical == "Tree nuts" and alias.casefold() in {"nut", "nuts"}
+        ) else candidate
+        name = re.escape(alias)
+        alias_text = re.sub(
+            rf"\b(?:no\s+{name}|free\s+from\s+{name}|{name}[\s-]+free)\b",
+            "", alias_text, flags=re.I,
+        )
+        if contains_exact_phrase(alias_text, alias):
             return alias
     return None
 

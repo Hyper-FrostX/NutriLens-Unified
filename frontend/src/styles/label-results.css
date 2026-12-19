@@ -26,8 +26,6 @@
     scroll-margin-top: calc(var(--topbar-h) + 1rem);
   }
 
-  .label-consumer--report { max-width: 1240px; }
-
   .label-consumer .label-preferences {
     width: min(100%, 720px);
     margin-inline: auto;
@@ -65,10 +63,8 @@
 
   .label-pref-chip[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
   
-  .label-personal-findings { border-inline-start: 3px solid var(--brand); padding-inline-start: .8rem; }
 
-  .label-upload-header h1,
-  .label-result-header h1 {
+  .label-upload-header h1 {
     font-size: var(--step-4);
     letter-spacing: -.04em;
     line-height: 1.1;
@@ -119,10 +115,34 @@
     cursor: pointer;
   }
 
-  .label-upload-preview img {
-    background: var(--surface-2);
-    object-fit: contain;
+  .label-photo-preview {
+    display: grid;
+    align-items: center;
+    justify-items: center;
+    height: min(52dvh, 25rem);
+    min-height: 9rem;
+    container-type: size;
   }
+
+  .label-photo-preview img {
+    display: block;
+    width: min(100cqw, 100cqh * var(--photo-ratio));
+    height: auto;
+    max-width: none;
+    max-height: none;
+    grid-area: 1 / 1;
+  }
+
+  .label-upload-preview.is-over { border-color: var(--brand); background: var(--brand-soft); }
+
+  .label-photo-preview[data-sideways="true"] img {
+    width: min(100cqh, 100cqw * var(--photo-ratio));
+    translate: calc((100cqw - 100%) / 2) calc((100cqh - 100%) / 2);
+    align-self: start;
+    justify-self: start;
+  }
+
+  .label-photo-quality { padding-inline-start: 1.2rem; list-style: disc; }
 
   .label-photo-tabs {
     display: flex;
@@ -145,97 +165,13 @@
   }
 
   .label-crop label { display: grid; }
-  .label-crop input { width: 100%; accent-color: var(--brand); }
-
-  .label-result-header {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-sm);
-    padding: clamp(.85rem, 2.5vw, 1.4rem);
-    border-radius: var(--workspace-radius);
-    background: var(--surface-1);
-    box-shadow: var(--workspace-shadow);
-  }
-
-  .label-result-title {
-    grid-column: 2;
-  }
-
-  .label-result-thumbnail {
-    width: clamp(64px, 9vw, 112px);
-    height: clamp(64px, 9vw, 94px);
-    display: grid;
-    place-items: center;
-    overflow: hidden;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-  }
-
-  .label-result-thumbnail img {
-    width: min(100%, 94px);
-    height: min(100%, 94px);
-    max-width: none;
-    object-fit: contain;
-  }
+  .label-crop input { width: 100%; min-height: 32px; accent-color: var(--brand); }
 
   .label-result-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--space-2xs);
-  }
-
-  .label-report {
-    outline: none;
-  }
-
-  @media (min-width: 1100px) {
-    .label-report {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      align-items: start;
-    }
-    .label-report > :is(.label-score, :last-child) { grid-column: 1 / -1; }
-  }
-
-  .label-consumer .label-score {
-    display: flex;
-    align-items: center;
-    gap: clamp(1.1rem, 3.6vw, 2.75rem);
-    min-height: 184px;
-    background: var(--brand-soft);
-  }
-
-  .label-score h2 {
-    font-size: var(--step-3);
-    letter-spacing: -.04em;
-  }
-
-  .label-score .health-score-ring,
-  .label-score .health-score-ring svg {
-    width: clamp(96px, 17vw, 144px);
-    height: clamp(96px, 17vw, 144px);
-  }
-
-  .label-score .health-score-ring__val {
-    font-size: var(--step-4);
-  }
-
-  .label-result-card {
-    gap: var(--space-sm);
-  }
-
-  .label-result-card__heading {
-    display: flex;
-    align-items: center;
-    gap: .75rem;
-  }
-
-  .label-result-card__heading h2 {
-    font-size: var(--step-1);
-    line-height: 1.3;
   }
 
   .label-result-icon {
@@ -250,126 +186,7 @@
     color: var(--brand);
   }
 
-  .label-metrics {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-2xs);
-    margin: 0;
-  }
-
-  .label-metric {
-    --metric-color: var(--brand);
-    border: 0;
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-    padding: var(--space-sm);
-  }
-
-  .label-metric--protein { --metric-color: var(--protein); }
-  .label-metric--carbs { --metric-color: var(--carbs); }
-  .label-metric--fat { --metric-color: var(--fat); }
-  .label-metric--energy { background: var(--brand-soft); }
-  .label-metric--energy dd { font-size: clamp(2rem, 4vw, 3rem); }
-  .label-metric dt svg { display: block; color: var(--metric-color); margin-bottom: .4rem; }
-
-  .label-metric dt {
-    font-size: var(--step--1);
-    color: var(--text-muted);
-  }
-
-  .label-metric dd {
-    margin: .22rem 0 0;
-    font-size: var(--step-3);
-    font-weight: 500;
-    line-height: 1.15;
-    overflow-wrap: anywhere;
-  }
-
-  .label-metric__unit {
-    display: inline-block;
-    margin-inline-start: .25rem;
-    font-size: var(--step--1);
-    color: var(--text-muted);
-    font-weight: 500;
-  }
-
-  .label-result-rows,
-  .label-alternatives,
-  .label-allergens ul {
-    padding: 0;
-    margin: 0;
-    list-style: none;
-  }
-
-  .label-result-rows {
-    display: grid;
-    gap: var(--space-2xs);
-  }
-
-  .label-nutrient-row,
-  .label-finding {
-    border: 0;
-    background: var(--surface-2);
-    border-radius: var(--radius-md);
-    padding: .65rem .85rem;
-  }
-
-  .label-nutrient-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(4rem, auto) auto;
-    align-items: center;
-    gap: .65rem;
-  }
-
-  .label-status {
-    padding: .22rem .58rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--line);
-    color: var(--text-muted);
-    font-size: var(--step--1);
-    font-weight: 500;
-    line-height: 1.25;
-    text-align: center;
-  }
-
-  .label-status--danger { color: var(--danger); background: var(--danger-soft); }
-  .label-status--warn { color: var(--warn); background: var(--warn-soft); }
-  .label-status--ok { color: var(--ok); background: var(--brand-soft); }
-
-  .label-allergens,
-  .label-alternatives {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.8rem), 1fr));
-    gap: var(--space-sm);
-  }
-
-  .label-allergens li {
-    white-space: normal;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-  }
-
-  .label-advantage { color: var(--brand); }
-  .label-ingredient-name {
-    width: fit-content;
-    max-width: 100%;
-    padding: .3rem .65rem;
-    background: var(--brand-soft);
-    border-radius: var(--radius-pill);
-    overflow-wrap: anywhere;
-  }
-  .label-empty {
-    padding: .85rem 1rem;
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-  }
-
-  .label-alternative-image {
-    width: 100%;
-    aspect-ratio: 3 / 2;
-    object-fit: cover;
-    border-radius: var(--radius-sm);
-  }
+  .label-result-rows { padding: 0; }
 
   .label-more {
     border-top: 1px solid var(--line);
@@ -386,6 +203,14 @@
     border-bottom: 1px solid var(--line);
     padding: .35rem .15rem;
   }
+
+  .label-packaging-row {
+    display: grid;
+    grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr);
+    gap: .75rem;
+  }
+  .label-packaging-row dd { display: grid; margin: 0; }
+  .label-evidence-text { overflow-wrap: anywhere; white-space: pre-line; }
 
   .label-answer-evidence {
     padding-inline-start: 1.1rem;
@@ -484,28 +309,20 @@
 
   .label-edit-footer .row { justify-content: flex-end; }
   .label-edit-error { color: var(--danger); }
+  .label-candidate-list { display: grid; gap: .6rem; padding: .35rem 0 .5rem; list-style: none; }
+  .label-candidate-list > li { align-items: start; border-top: 1px solid var(--line); padding: .6rem 0 0; }
+  .label-candidate-list .btn { justify-self: start; }
+  .label-original-text {
+    max-height: 18rem;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    padding: .75rem .85rem;
+    background: var(--surface-2);
+  }
 
   @media (max-width: 680px) {
     .label-consumer { scroll-margin-top: calc(var(--topbar-h) + 3.5rem); }
-    .label-result-header {
-      grid-template-columns: auto minmax(0, 1fr);
-    }
-
-    .label-result-actions { grid-column: 1 / -1; }
-    .label-score { min-height: 0; }
-    .label-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .label-metric { padding: .65rem; }
-
-    .label-nutrient-row {
-      grid-template-columns: minmax(0, 1fr) auto;
-      column-gap: .4rem;
-      row-gap: .25rem;
-    }
-
-    .label-nutrient-row .label-status {
-      justify-self: start;
-      grid-column: 1 / -1;
-    }
   }
 
   @media (max-width: 460px) {

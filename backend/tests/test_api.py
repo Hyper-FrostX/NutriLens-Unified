@@ -1,4 +1,4 @@
-import json
+﻿import json
 from io import BytesIO
 
 import pytest
@@ -96,12 +96,25 @@ def test_legacy_label_analysis_accepts_per_100ml_basis():
     )
 
 
-def test_legacy_label_analysis_rejects_unknown_basis():
+def test_legacy_label_analysis_rejects_unsupported_basis():
+    response = client.post(
+        "/analyze/label",
+        json={"basis": "per_pound", "sugar_g": 10, "sugar_unit": "g"},
+    )
+    assert response.status_code == 422
+
+
+def test_label_analysis_preserves_package_basis_for_review():
     response = client.post(
         "/analyze/label",
         json={"basis": "per_package", "sugar_g": 10, "sugar_unit": "g"},
     )
-    assert response.status_code == 422
+    assert response.status_code == 200
+    result = response.json()
+    assert result["basis"] == "per_package"
+    assert result["health_score"]["status"] == "unavailable"
+    assert result["excess_nutrients"][0]["value"] == 10
+    assert result["excess_nutrients"][0]["status"] == "Unable to assess"
 
 
 @pytest.mark.parametrize("basis", [[], {"value": "per_100g"}])
@@ -219,54 +232,171 @@ def test_label_extraction_endpoint_returns_mocked_ocr_results(monkeypatch):
     assert "sugar_g" in result["review_required_fields"]
 
 
-def test_label_extraction_keeps_ocr_evidence_and_attaches_vision_candidates(
-    monkeypatch,
-):
-    ocr_text = "Product Name: OCR Name\nIngredients: oats, honey"
-    monkeypatch.setattr(
-        label_ocr,
-        "extract_image_data",
-        lambda _: _mock_image_data(ocr_text),
-    )
-    monkeypatch.setenv("AI_PROVIDER", "gemini")
-    monkeypatch.setenv("AI_API_KEY", "fake-test-key")
+def _gemini_observation(name, value, source, photo=1):
+    return {"field": name, "value": value, "source_text": source, "photos": [photo], "status": "read"}
+
+
+def _gemini_nutrient(name, amount, unit, source, photo=1):
+    return {
+        "nutrient": name, "amount_text": amount, "unit_text": unit,
+        "source_text": source, "photos": [photo], "status": "read",
+    }
+
+
+def _gemini_column(basis, heading, rows, photo=1):
+    return {
+        "basis": basis, "source_text": heading, "photos": [photo],
+        "status": "read" if heading else "unreadable", "nutrients": rows,
+    }
+
+
+@pytest.fixture
+def isolated_scan_rate_limit(monkeypatch):
+    from app.security.rate_limit import DEFAULT_RATE_LIMIT_POLICIES, RequestRateLimiter
+
+    monkeypatch.setattr("main.request_rate_limiter", RequestRateLimiter(DEFAULT_RATE_LIMIT_POLICIES))
+
+
+def _enable_mock_gemini(monkeypatch, result):
+    from app.services.gemini_label import GeminiLabel
+
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-test-key")
     monkeypatch.setenv("DISABLE_GEMINI_VISION", "false")
-    monkeypatch.setattr(
-        "main.extract_label_with_vision",
-        lambda _: {
-            "vision_provider": "gemini",
-            "product_name": {
-                "value": "Vision Candidate",
-                "confidence": None,
-                "needs_review": True,
-            },
-            "basis": "per_100g",
-            "serving_size_text": "100 g",
-            "nutrients": {"sugar_g": {"value": 20, "confidence": None}},
-            "ingredients_text": "oats, honey",
-            "ingredients": ["oats", "honey"],
-            "food_suggestions": [{"name": "Fresh fruit"}],
-            "dietary_advice": "Compare the ingredient list.",
-            "model_used": "test-model",
-        },
-    )
 
-    local = client.post("/extract/label", files={"file": ("label.png", _png_image_bytes(), "image/png")})
-    assert local.json()["vision_provider"] == "rule_based"
-    response = client.post(
-        "/extract/label?use_vision=true",
-        files={"file": ("label.png", _png_image_bytes(), "image/png")},
-    )
+    async def extract(images, *, api_key, model, timeout):
+        assert [index for index, _ in images] == expected_photos
+        assert all(mime == "image/jpeg" and data for _, (mime, data) in images)
+        assert model.startswith("gemini-") and api_key == "fake-test-key"
+        assert 0 < timeout <= 50
+        return GeminiLabel.model_validate(result)
 
-    assert response.status_code == 200
+    expected_photos = list(dict.fromkeys(photo["photo"] for photo in result["photo_text"]))
+    monkeypatch.setattr("main.gemini_vision.call_gemini_vision", extract)
+    monkeypatch.setattr(label_ocr, "extract_image_data", lambda *_args, **_opts: pytest.fail("local OCR ran"))
+
+
+@pytest.mark.usefixtures("isolated_scan_rate_limit")
+def test_ai_scan_uses_joint_photo_evidence_in_the_product_report(monkeypatch):
+    labels = {
+        "fields": [
+            _gemini_observation("product_name", "Berry Biscuit", "Berry Biscuit"),
+            _gemini_observation("printed_category", "Biscuits", "Biscuits"),
+            _gemini_observation("ingredients_text", "Oats, filling (milk, sugar)", "Ingredients: Oats, filling (milk, sugar)", 3),
+            _gemini_observation("allergens", "Milk", "Contains: Milk", 3),
+            _gemini_observation("may_contain", "Peanuts", "May contain: Peanuts", 3),
+            _gemini_observation("cross_contact", "Tree nuts", "Made on shared equipment with Tree nuts", 3),
+            _gemini_observation(
+                "additive_identifiers", "INS 330, INS 160c(i)", "Label additives: INS 330, INS 160c(i)", 3,
+            ),
+            _gemini_observation("additive_identifiers", "999", "Preservative (999)", 3),
+            _gemini_observation("additive_identifiers", "500(ii)", "Raising agent 500(ii)", 3),
+            _gemini_observation("additive_identifiers", "150d", "Colour (150d)", 3),
+            _gemini_observation("additive_identifiers", "400", "Net weight 400 g", 3),
+            _gemini_observation("fssai_license_number", "10012051000001", "FSSAI 10012051000001", 3),
+            _gemini_observation("net_quantity", "225 g", "Net quantity 225 g"),
+            _gemini_observation("servings_per_package", "9", "Servings per package: 9", 3),
+        ],
+        "nutrition_columns": [_gemini_column("per_100g", "Per 100 g", [
+            _gemini_nutrient("sugar_g", "25", "g", "Total sugar 25 g", 3),
+            _gemini_nutrient("added_sugar_g", "8.2", "g", "Added sugar 8.2 g", 3),
+            _gemini_nutrient("sodium_mg", "0.72", "g", "Sodium 0.72 g", 3),
+            _gemini_nutrient("saturated_fat_g", "6", "g", "Saturated fat 6 g", 3),
+            _gemini_nutrient("trans_fat_g", "0.10", "g", "-Trans Fat (g) (not more than) 0.10", 3),
+            _gemini_nutrient("energy_kcal", "454", "kcal", "Energy 454 kcal", 3),
+        ], 3)],
+        "photo_text": [
+            {"photo": 1, "text": "Berry Biscuit"}, {"photo": 3, "text": "Total sugar 25 g"},
+            {"photo": 3, "text": "Contains: Milk"},
+        ],
+    }
+    _enable_mock_gemini(monkeypatch, labels)
+    first = _png_image_bytes()
+    # A valid PNG with a different byte payload represents the back photo.
+    back = first + b"back"
+    response = client.post("/extract/label?scan_mode=ai", files=[
+        ("file", ("front.png", first, "image/png")),
+        ("file", ("duplicate.png", first, "image/png")),
+        ("file", ("back.png", back, "image/png")),
+    ])
+    assert response.status_code == 200, response.text
     result = response.json()
-    assert result["product_name"]["value"] == "OCR Name"
-    assert result["ocr_text"] == ocr_text
+    assert result["photos"][1]["duplicate_of"] == 1
     assert result["vision_provider"] == "gemini"
-    assert result["vision_candidates"]["product_name"] == "Vision Candidate"
-    assert result["vision_candidates"]["nutrients"]["sugar_g"] == 20
-    assert result["vision_candidates"]["review_required"] is True
-    assert result["food_suggestions"] == [{"name": "Fresh fruit"}]
+    assert result["ocr_passes"] == []
+    assert result["serving_size_text"] is None
+    assert result["basis"] == "per_100g"
+    assert result["nutrients"]["sodium_mg"]["unit"] == "g"
+    assert result["nutrients"]["sodium_mg"]["source_images"] == [3]
+    assert result["nutrients"]["trans_fat_g"]["qualifier"] == "at_most"
+    assert result["nutrients"]["trans_fat_g"]["value"] is None
+    assert result["nutrients"]["trans_fat_g"]["limit"] == 0.1
+    assert result["printed_text_by_photo"][-1] == {"photo": 3, "text": "Total sugar 25 g\nContains: Milk"}
+    assert result["ingredients"] == ["Oats", "filling (milk, sugar)"]
+    assert result["additive_identifiers"]["value"] == ["INS 330", "INS 160c(i)", "999", "500(ii)", "150d"]
+    assert result["compliance_report"]["fssai_license_information"]["normalized_number"] == "10012051000001"
+
+    report = client.post("/analyze/product", json={
+        **{name: value for name, value in result.items() if name != "extracted_fields"},
+        "product_category": result["printed_category"]["value"],
+        "extraction_metadata": {
+            "scan_mode": "ai", "processing": result["processing"], "validation": result["validation"],
+            "printed_evidence": result["extracted_fields"],
+        },
+        "scan_preferences": {"allergens": ["Dairy"]},
+    })
+    assert report.status_code == 200, report.text
+    product = report.json()
+    assert product["product"]["net_quantity"] == "225 g"
+    assert product["nutrition"]["health_score"]["status"] == "available"
+    assert product["nutrition"]["excess_nutrients"]
+    assert product["nutrition"]["additional_nutrients"]["energy_kcal"]["value"] == 454
+    assert product["compliance_report"]["fssai_license_information"]["normalized_number"] == "10012051000001"
+    assert product["allergen_analysis"]["declared_allergens"]["label_text"] == ["Milk"]
+    assert product["allergen_analysis"]["cross_contact"]["label_text"] == ["Tree nuts"]
+    additives = product["ingredients"]["additive_analysis"]["matched_additives"]
+    assert {item["detected_in_ingredient"] for item in additives} == {"INS 330", "500(ii)", "150d"}
+    assert product["personalized_suitability"]
+    question = client.post("/analyze/product/question", json={
+        "question": "How much added sugar is in this label?", "context": {"nutrition": product["nutrition"]},
+    })
+    assert question.status_code == 200, question.text
+    assert "8.2" in question.json()["answer"]
+
+
+@pytest.mark.usefixtures("isolated_scan_rate_limit")
+def test_ai_scan_withholds_amounts_without_a_printed_basis_or_with_conflicts(monkeypatch):
+    labels = {
+        "fields": [],
+        "nutrition_columns": [
+            _gemini_column("per_serving", "% RDA per serving", [
+                _gemini_nutrient("sugar_g", "5", "g", "Total sugar 5 g"),
+            ]),
+            _gemini_column("per_100g", "Per 100 g", [
+                _gemini_nutrient("sodium_mg", "90", "mg", "Sodium 90 mg"),
+                _gemini_nutrient("sodium_mg", "190", "mg", "Sodium 190 mg"),
+            ]),
+        ],
+        "photo_text": [{"photo": 1, "text": "Nutrition Information"}],
+    }
+    _enable_mock_gemini(monkeypatch, labels)
+    response = client.post("/extract/label?use_vision=true", files={"file": ("label.png", _png_image_bytes(), "image/png")})
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["scan_outcome"] == "review_required"
+    assert not result["validation"]["score_ready"]
+    assert result["serving_size_text"] is None
+    assert result["nutrients"]["sodium_mg"]["value"] is None
+    assert result["other_nutrition_readings"][0]["nutrients"]["sugar_g"]["detected_value"] == 5
+
+
+@pytest.mark.usefixtures("isolated_scan_rate_limit")
+def test_ai_scan_missing_credentials_never_invokes_local_ocr(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("DISABLE_GEMINI_VISION", "false")
+    monkeypatch.setattr(label_ocr, "extract_image_data", lambda *_: pytest.fail("local OCR ran"))
+    response = client.post("/extract/label?scan_mode=ai", files={"file": ("label.png", _png_image_bytes(), "image/png")})
+    assert response.status_code == 503
+    assert "select Offline Scan" in response.json()["detail"]
 
 
 def test_label_extraction_endpoint_requires_a_file():
@@ -357,7 +487,7 @@ def test_knowledge_base_endpoint_returns_additives_and_filters():
     response = client.get("/additives/knowledge-base")
     assert response.status_code == 200
     data = response.json()
-    assert data["total"] == 31
+    assert data["total"] == 39
     assert len(data["additives"]) == data["total"]
 
     # Filter by concern level
@@ -418,7 +548,12 @@ def test_analyze_ingredients_endpoint_with_text():
     result = response.json()
     assert result["total_additives_detected"] == 2
     assert result["overall_concern"] == "review_required"
-    assert result["counts"]["review_required"] == 2
+    assert result["counts"]["review_required"] == 1
+    assert result["counts"]["informational"] == 1
+    assert any(
+        item["name"] == "Lecithin" and item["verification_status"] == "VERIFIED"
+        for item in result["matched_additives"]
+    )
     assert "does not measure product concentration" in result["guidance_note"]
 
 

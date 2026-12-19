@@ -34,7 +34,8 @@ def db_session(db_engine: Engine) -> Generator[Session, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def disable_external_ai_provider(monkeypatch):
+def isolate_label_test_environment(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setenv("AI_PROVIDER", "none")
     monkeypatch.delenv("AI_API_KEY", raising=False)
     monkeypatch.setenv("DISABLE_GEMINI_VISION", "true")

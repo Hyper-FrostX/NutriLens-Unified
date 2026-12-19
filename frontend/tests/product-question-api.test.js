@@ -33,6 +33,7 @@ test("requests an answer, exposes loading transitions, and preserves AI labeling
     },
     explanationLevel: "expert",
     accessToken: "test-access-token",
+    allowExternal: true,
     onLoadingChange: (value) => loading.push(value),
     fetchImpl: async (url, options) => {
       calls.push({ url, options });
@@ -55,6 +56,7 @@ test("requests an answer, exposes loading transitions, and preserves AI labeling
     question: "How much protein?",
     context: { nutrition: { protein_g: 6 } },
     explanation_level: "detailed",
+    allow_external: true,
   });
 });
 
@@ -82,6 +84,7 @@ test("falls back to the legacy route only when the ask route is unavailable", as
     apiBaseUrl: "http://localhost:8000",
     productContext: { question: "Question", context: {} },
     explanationLevel: "standard",
+    allowExternal: true,
     fetchImpl: async (url) => {
       urls.push(url);
       return urls.length === 1
@@ -95,6 +98,19 @@ test("falls back to the legacy route only when the ask route is unavailable", as
     "http://localhost:8000/analyze/product/question",
   ]);
   assert.equal(result.answer, "Legacy answer");
+});
+
+test("a local question never falls back to the hosted route", async () => {
+  const requests = [];
+  await assert.rejects(requestProductAnswer({
+    apiBaseUrl: "http://localhost:8000",
+    productContext: { question: "Question", context: {} },
+    fetchImpl: async (url) => {
+      requests.push(url);
+      return response(404, { detail: "Not found" });
+    },
+  }), /Product Q&A is not available/);
+  assert.deepEqual(requests, ["http://localhost:8000/analyze/product/question"]);
 });
 
 test("returns readable HTTP and malformed-response errors and clears loading state", async () => {

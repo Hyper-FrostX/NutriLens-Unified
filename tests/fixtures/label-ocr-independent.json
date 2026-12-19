@@ -1,0 +1,57 @@
+[
+  {
+    "image": "cheerios-nutrition.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/001/600/027/5287/nutrition_en.12.full.jpg",
+    "sha256": "a13d9b9b0c7646d5bc9910001855df318bf99cc37b7551570888d617a741b6fc",
+    "additional_images": ["cheerios-front.jpg", "cheerios-ingredients.jpg"],
+    "additional_sources": {
+      "cheerios-front.jpg": "https://images.openfoodfacts.org/images/products/001/600/027/5287/front_en.8.full.jpg",
+      "cheerios-ingredients.jpg": "https://images.openfoodfacts.org/images/products/001/600/027/5287/ingredients_en.10.full.jpg"
+    },
+    "additional_sha256": {
+      "cheerios-front.jpg": "947e020555cd0c14b9e9b0ceadd2c74c0a8c11e30af7f54192e484bf1fa0ce4f",
+      "cheerios-ingredients.jpg": "be45bc6b81fe68678e8aa186ee4c359adfd3df73e2bb08bfb01d4e980839daca"
+    },
+    "note": "Amounts for the adult cereal alone (1 cup/28 g). The with-milk and children-under-four columns represent different servings. The ingredients photo identifies wheat starch.",
+    "basis": "per_serving",
+    "nutrients": {"energy_kcal": [100, "kcal"], "total_fat_g": [2, "g"], "saturated_fat_g": [0.5, "g"], "trans_fat_g": [0, "g"], "cholesterol_mg": [0, "mg"], "sodium_mg": [140, "mg"], "carbohydrates_g": [20, "g"], "fiber_g": [3, "g"], "sugar_g": [1, "g"], "protein_g": [3, "g"]},
+    "product": "Cheerios",
+    "category": "breakfast cereals",
+    "allergens": ["wheat", "gluten"]
+  },
+  {
+    "image": "kurkure-ingredients.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/890/149/136/1026/ingredients_en.30.full.jpg",
+    "sha256": "5e6d1f91ef3acc29302c57c4f89d254a45c77fb3b26b5d26420fc72bcfdfd296",
+    "note": "The Open Food Facts ingredients slot shows a curved nutrition panel. The photo cuts off part of the nutrient names. The sodium unit is obscured by glare and excluded from scoring.",
+    "basis": "per_100g",
+    "nutrients": {"energy_kcal": [556, "kcal"], "protein_g": [6.4, "g"], "carbohydrates_g": [56.8, "g"], "sugar_g": [1.7, "g"], "added_sugar_g": [0.8, "g"], "total_fat_g": [33.7, "g"], "saturated_fat_g": [15.2, "g"], "trans_fat_g": [0.1, "g"]}
+  },
+  {
+    "image": "lindt-nutrition.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/304/692/002/9759/nutrition_en.546.full.jpg",
+    "sha256": "108b13cc5de72e8cd041b8108d2a890edbfa6b032fc3f9ca142c759032f83ce1",
+    "additional_images": ["lindt-ingredients.jpg"],
+    "additional_sources": {
+      "lindt-ingredients.jpg": "https://images.openfoodfacts.org/images/products/304/692/002/9759/ingredients_en.566.full.jpg"
+    },
+    "additional_sha256": {
+      "lindt-ingredients.jpg": "6f5fb53e45e251a899a63a73930473916bace009882ad8af803a0c660ca07a70"
+    },
+    "note": "Lindt 90% cocoa. The multilingual panel uses comma decimal marks. Milk, soy, almonds, and hazelnuts are precautionary label statements.",
+    "basis": "per_100g",
+    "nutrients": {"energy_kj": [2483, "kJ"], "energy_kcal": [592, "kcal"], "total_fat_g": [55, "g"], "saturated_fat_g": [30, "g"], "carbohydrates_g": [14, "g"], "sugar_g": [7, "g"], "protein_g": [10, "g"], "salt_g": [0.03, "g"]},
+    "category": "chocolate",
+    "ingredients": ["cocoa mass", "cocoa butter", "low fat cocoa powder", "sugar"],
+    "allergens": ["tree nuts", "dairy", "soy"]
+  },
+  {
+    "image": "cadbury_uk-ingredients.jpg",
+    "source": "https://images.openfoodfacts.org/images/products/762/221/049/7055/ingredients_fr.6.full.jpg",
+    "sha256": "5f38dbf2ff43a591f1a7d1594627ab658a618b125b96b3fa402080fece053f18",
+    "note": "Ingredients panel only. Generic nuts are a precautionary label warning and require verification of the nut type. Wheat is precautionary and milk is an ingredient.",
+    "category": "chocolate",
+    "ingredients": ["milk", "sugar", "cocoa butter", "cocoa mass", "vegetable fats (palm, shea)", "emulsifiers (E442, E476)", "flavourings"],
+    "allergens": ["dairy", "tree nuts", "wheat", "gluten"]
+  }
+]

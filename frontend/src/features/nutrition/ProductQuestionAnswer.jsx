@@ -5,8 +5,9 @@ import Icon from "../../components/ui/Icon";
 import Spinner from "../../components/ui/Spinner";
 import { excessMetrics, getAllergenFindings, getHealthierAlternatives, getHealthScore, getLabelAmount, getNutritionBasis } from "./labelResults.js";
 import { requestProductAnswer } from "./productQuestionApi";
+import { formatAmount } from "./reportPresentation.js";
 
-const suggestions = [
+const defaultSuggestions = [
   "What allergens are listed?",
   "What does the label say about added sugar?",
   "Which ingredients were flagged?",
@@ -19,11 +20,13 @@ function AnswerEvidence({ intent, evidence }) {
     case "allergens":
       rows = getAllergenFindings({
         declared: { label_text: evidence.declared_allergens, matches: evidence.declared_matches },
+        ingredient_matches: evidence.ingredient_matches,
         may_contain: { label_text: evidence.may_contain, matches: evidence.may_contain_matches },
         cross_contact: { label_text: evidence.cross_contact, matches: evidence.cross_contact_matches },
       }).groups.filter(({ values }) => values.length).map(({ title, values }) => title + " · " + values.join(", "));
       break;
     case "nutrition": {
+      if (evidence.requested_nutrient) break;
       const { score } = getHealthScore(evidence.health_score);
       const interval = evidence.health_score?.coverage === "partial" && evidence.health_score.score_interval;
       if (interval) rows.push("Partial Health Score · " + interval.min + "–" + interval.max + " / 100");
@@ -32,7 +35,7 @@ function AnswerEvidence({ intent, evidence }) {
         const metric = excessMetrics.find(({ name }) => name === nutrient.nutrient);
         const amount = getLabelAmount(nutrient);
         if (metric && amount) {
-          rows.push(metric.label + " · " + [amount.value, amount.unit].filter(Boolean).join(" ")
+          rows.push(metric.label + " · " + formatAmount(amount.value, amount.unit)
             + " · " + getNutritionBasis(nutrient.basis ?? evidence.basis).label);
         }
       }
@@ -74,30 +77,47 @@ export default function ProductQuestionAnswer({
   explanationLevel,
   accessToken,
   onAuthExpired,
+  localOnly = false,
+  resultMode = false,
+  suggestions = defaultSuggestions,
+  disabled = false,
+  portions,
+  currentPortion,
 }) {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState(null);
   const [submittedQuestion, setSubmittedQuestion] = useState("");
   const [error, setError] = useState("");
   const [isAsking, setIsAsking] = useState(false);
+  const [allowExternal, setAllowExternal] = useState(false);
+  const personalized = Boolean(productContext?.food_intelligence?.personal_suitability?.profile_configured);
 
   async function submitQuestion(event) {
     event.preventDefault();
     const trimmedQuestion = question.trim();
-    if (!trimmedQuestion || isAsking) return;
+    if (!trimmedQuestion || isAsking || disabled) return;
 
+    const previousNutrient = answer?.evidence?.requested_nutrient;
+    const displayedNutrition = portions && Object.fromEntries([
+      ...portions, ...(currentPortion?.key === "custom" ? [currentPortion] : []),
+    ].map(({ key, amounts }) => [key, Object.fromEntries(Object.entries(amounts).flatMap(([name, entry]) => {
+      const amount = getLabelAmount(entry);
+      return amount?.unit && !entry.qualifier ? [[name, amount]] : [];
+    }))]));
     setError("");
-    setAnswer(null);
     setSubmittedQuestion(trimmedQuestion);
+    setAllowExternal(false);
     try {
       const responseData = await requestProductAnswer({
         apiBaseUrl,
         productContext: {
           question: trimmedQuestion,
-          context: productContext,
+          context: { ...productContext, previous_nutrient: previousNutrient,
+            displayed_nutrition: displayedNutrition, displayed_portion: currentPortion?.key },
         },
         explanationLevel,
         accessToken,
+        allowExternal: !localOnly && !personalized && allowExternal,
         onAuthExpired,
         onLoadingChange: setIsAsking,
       });
@@ -109,22 +129,21 @@ export default function ProductQuestionAnswer({
   }
 
   return (
-    <section className="card card--pad-lg stack label-chat" aria-labelledby="product-qa-title">
+    <section className={resultMode ? "lr-panel stack label-chat lr-chat" : "card card--pad-lg stack label-chat"} aria-labelledby="product-qa-title">
       <div className="card__head">
-        <div>
-          <h3 id="product-qa-title">Ask about this product</h3>
-        </div>
-        <Icon name="sparkle" size={20} />
+        {resultMode ? <h2 className="lr-section-title" id="product-qa-title"><Icon name="message" size={20} />Still curious?</h2>
+          : <><h3 id="product-qa-title">Ask about this product</h3><Icon name="sparkle" size={20} /></>}
       </div>
 
-      <p className="small muted">
-        Personalized reports are answered locally. Other questions can share the question and report with a configured AI provider.
-      </p>
+      {!resultMode && <p className="small muted">
+        {localOnly ? "Answers use your current label report and preferences on the LabelLens server."
+          : "Answers use your current label report and run locally by default."}
+      </p>}
 
       <div className="stack stack--sm" aria-live="polite">
         {submittedQuestion && <p className="label-chat-message label-chat-message--user small">{submittedQuestion}</p>}
         {isAsking && <p className="label-chat-message label-chat-message--answer small"><Spinner /> Checking the label report…</p>}
-        {answer && (
+        {answer && !isAsking && !error && (
           <div className="label-chat-message label-chat-message--answer stack stack--xs">
             <p className="small">
               {typeof answer.answer === "string" ? answer.answer : "No answer is available for this question."}
@@ -140,23 +159,29 @@ export default function ProductQuestionAnswer({
       <form className="stack stack--sm" onSubmit={submitQuestion} aria-busy={isAsking}>
         <div className="row label-chat-suggestions">
           {suggestions.map((suggestion) => (
-            <Button key={suggestion} type="button" variant="outline" size="sm" disabled={isAsking}
+            <Button key={suggestion} type="button" variant="outline" size="sm" disabled={isAsking || disabled}
               onClick={() => setQuestion(suggestion)}>{suggestion}</Button>
           ))}
         </div>
         <label className="field" htmlFor="product-question">
-          <span className="field__label">Your question</span>
+          <span className={resultMode ? "sr-only" : "field__label"}>Your question</span>
           <textarea
             id="product-question"
             className="textarea"
-            rows="3"
+            rows={resultMode ? "2" : "3"}
+            disabled={disabled}
             maxLength="500"
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
-            placeholder="For example, what does the label say about added sugar?"
+            placeholder={resultMode ? "Ask about this product…" : "For example, what does the label say about added sugar?"}
             required
           />
         </label>
+        {!localOnly && !personalized && <label className="small">
+          <input type="checkbox" checked={allowExternal} disabled={isAsking}
+            onChange={(event) => setAllowExternal(event.target.checked)} />
+          {" Allow the configured AI provider to receive this question and report summary."}
+        </label>}
 
         {error && (
           <div className="panel panel--danger" role="alert">
@@ -164,7 +189,7 @@ export default function ProductQuestionAnswer({
           </div>
         )}
 
-        <Button type="submit" variant="primary" disabled={isAsking || !question.trim()}>
+        <Button type="submit" variant="primary" disabled={isAsking || disabled || !question.trim()}>
           {isAsking ? (
             <>
               <Spinner />

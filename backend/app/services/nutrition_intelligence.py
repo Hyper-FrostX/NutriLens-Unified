@@ -1,6 +1,8 @@
 import math
-import re
+from decimal import Decimal
 from typing import Any
+
+from app.services.nutrition import metric_package_amount, metric_serving_amount
 
 NUTRITION_INTELLIGENCE_VERSION = "label-lens-nutrition-intelligence-v1"
 
@@ -16,23 +18,14 @@ _FIELDS = {
     "protein_g": ("g", "protein"),
     "fiber_g": ("g", "fiber"),
     "sodium_mg": ("mg", "sodium"),
+    "salt_g": ("g", "salt"),
+    "cholesterol_mg": ("mg", "cholesterol"),
+    "potassium_mg": ("mg", "potassium"),
+    "phosphorus_mg": ("mg", "phosphorus"),
+    "phenylalanine_mg": ("mg", "phenylalanine"),
 }
-_CANONICAL_FIELDS = (
-    "energy",
-    "total_fat",
-    "saturated_fat",
-    "trans_fat",
-    "carbohydrates",
-    "sugar",
-    "added_sugar",
-    "protein",
-    "fiber",
-    "sodium",
-)
-_SERVING_PATTERN = re.compile(
-    r"(?P<amount>\d+(?:[.,]\d+)?)\s*(?P<unit>kg|g|gms?|ml|l|grams?|milliliters?|millilitres?|liters?|litres?)\b",
-    re.IGNORECASE,
-)
+_CANONICAL_FIELDS = {canonical for key, (_, canonical) in _FIELDS.items()
+                     if key not in {"energy_kj", "potassium_mg", "phosphorus_mg", "phenylalanine_mg"}}
 
 
 def _convert_unit(value: float, unit: str | None, expected: str) -> float | None:
@@ -40,16 +33,20 @@ def _convert_unit(value: float, unit: str | None, expected: str) -> float | None
         return None
     normalized = unit.casefold().replace(" ", "").replace("μ", "µ")
     conversions = {
-        ("mg", "g"): 0.001,
-        ("g", "mg"): 1000.0,
-        ("µg", "mg"): .001,
-        ("µg", "g"): .000001,
-        ("kj", "kcal"): 1 / 4.184,
+        ("mg", "g"): "0.001",
+        ("g", "mg"): "1000",
+        ("µg", "mg"): "0.001",
+        ("µg", "g"): "0.000001",
     }
     if normalized == expected:
         return value
+    if (normalized, expected) == ("kj", "kcal"):
+        return float(Decimal(str(value)) / Decimal("4.184"))
     factor = conversions.get((normalized, expected))
-    return value * factor if factor is not None else None
+    if factor is None:
+        return None
+    converted = float(Decimal(str(value)) * Decimal(factor))
+    return converted if math.isfinite(converted) else None
 
 
 def sodium_from_salt(data: Any) -> float | None:
@@ -58,7 +55,8 @@ def sodium_from_salt(data: Any) -> float | None:
     if salt is None or salt.value is None:
         return None
     grams = _convert_unit(salt.value, salt.unit, "g")
-    return round(grams * 400, 4) if grams is not None else None
+    sodium = float(Decimal(str(grams)) * 400) if grams is not None else None
+    return sodium if sodium is not None and math.isfinite(sodium) else None
 
 
 def _source_values(data: Any) -> dict[str, tuple[float, str | None]]:
@@ -86,40 +84,22 @@ def _source_values(data: Any) -> dict[str, tuple[float, str | None]]:
     return values
 
 
-def _serving_amount(text: str | None) -> tuple[float, str] | None:
-    if not text:
-        return None
-    match = _SERVING_PATTERN.search(text)
-    if match is None:
-        return None
-    try:
-        amount = float(match.group("amount").replace(",", "."))
-    except ValueError:
-        return None
-    if not math.isfinite(amount) or amount <= 0:
-        return None
-    unit = match.group("unit").casefold()
-    if unit in {"kg"}:
-        return amount * 1000, "per_100g"
-    if unit in {"g", "gm", "gms", "gram", "grams"}:
-        return amount, "per_100g"
-    if unit in {"l", "liter", "liters", "litre", "litres"}:
-        return amount * 1000, "per_100ml"
-    return amount, "per_100ml"
-
-
-def build_nutrition_intelligence(data: Any, *, excess_nutrients: list | None = None) -> dict:
+def build_nutrition_intelligence(data: Any, *, excess_nutrients: list | None = None,
+                                printed_per_serving: dict | None = None) -> dict:
     source_values = _source_values(data)
     normalized_basis = data.basis if data.basis in {"per_100g", "per_100ml"} else None
-    serving = _serving_amount(data.serving_size_text)
+    serving = metric_serving_amount(data.serving_size_text)
     if data.basis == "per_serving" and serving is not None:
         normalized_basis = serving[1]
+    energy = source_values.get("energy_kcal")
+    energy_kj = source_values.pop("energy_kj", None)
+    converted_from_kj = bool(energy_kj and (not energy or _convert_unit(*energy, "kcal") is None))
+    if converted_from_kj:
+        source_values["energy_kcal"] = energy_kj
 
     density: dict[str, dict] = {}
     per_serving: dict[str, dict] = {}
     for name, (raw_value, raw_unit) in source_values.items():
-        if name == "energy_kj":
-            continue
         expected, canonical = _FIELDS[name]
         value = _convert_unit(raw_value, raw_unit, expected)
         if value is None:
@@ -132,91 +112,87 @@ def build_nutrition_intelligence(data: Any, *, excess_nutrients: list | None = N
             and serving is not None
             and serving[1] == data.basis
         ):
-            per_serving_value = value * serving[0] / 100
-        if per_serving_value is not None:
+            per_serving_value = value * (serving[0] / 100)
+        if per_serving_value is not None and math.isfinite(per_serving_value):
             per_serving[canonical] = {
-                "value": round(per_serving_value, 4),
+                "value": per_serving_value,
                 "unit": expected,
-                "source": "label_value_or_calculated_from_serving_size",
+                "source": "label_value" if data.basis == "per_serving" else "calculated_from_metric_serving_size",
+                "converted_from_kj": name == "energy_kcal" and converted_from_kj,
             }
         if normalized_basis and data.basis in {"per_100g", "per_100ml"}:
             density[canonical] = {
-                "value": round(value, 4),
+                "value": value,
                 "unit": expected,
                 "basis": data.basis,
                 "source_basis": data.basis,
-                "normalization": "reported_per_100",
+                "normalization": "converted_from_kj" if name == "energy_kcal" and converted_from_kj else "reported_per_100",
             }
         elif data.basis == "per_serving" and serving is not None:
+            normalized = value / serving[0] * 100
+            if not math.isfinite(normalized):
+                continue
             density[canonical] = {
-                "value": round(value * 100 / serving[0], 4),
+                "value": normalized,
                 "unit": expected,
                 "basis": normalized_basis,
                 "source_basis": "per_serving",
-                "normalization": "calculated_from_metric_serving_size",
+                "normalization": (
+                    "converted_from_kj_and_metric_serving_size" if name == "energy_kcal" and converted_from_kj
+                    else "calculated_from_metric_serving_size"
+                ),
             }
 
-    if "energy" not in density and "energy_kj" in source_values:
-        raw_value, raw_unit = source_values["energy_kj"]
-        kcal = _convert_unit(raw_value, raw_unit, "kcal")
-        if kcal is not None:
-            if data.basis in {"per_100g", "per_100ml"}:
-                density["energy"] = {
-                    "value": round(kcal, 4),
-                    "unit": "kcal",
-                    "basis": data.basis,
-                    "source_basis": data.basis,
-                    "normalization": "converted_from_kj",
-                }
-            elif data.basis == "per_serving" and serving is not None:
-                density["energy"] = {
-                    "value": round(kcal * 100 / serving[0], 4),
-                    "unit": "kcal",
-                    "basis": normalized_basis,
-                    "source_basis": "per_serving",
-                    "normalization": "converted_from_kj_and_metric_serving_size",
-                }
-            per_serving.setdefault(
-                "energy",
-                {"value": round(kcal, 4), "unit": "kcal", "source": "label_value"},
-            )
-
+    package = metric_package_amount(getattr(data, "net_quantity", None))
+    per_package = {}
+    if package and package[1] == normalized_basis:
+        per_package = {
+            name: {"value": amount["value"] * (package[0] / 100), "unit": amount["unit"],
+                   "source": "calculated_for_package", "basis": "per_package"}
+            for name, amount in density.items() if math.isfinite(amount["value"] * (package[0] / 100))
+        }
+    elif data.basis == "per_package":
+        per_package = {
+            canonical: {"value": value, "unit": expected, "source": "label_value", "basis": "per_package"}
+            for name, (raw_value, raw_unit) in source_values.items()
+            for expected, canonical in [_FIELDS[name]]
+            if (value := _convert_unit(raw_value, raw_unit, expected)) is not None
+        }
+    for name, item in (printed_per_serving or {}).items():
+        if name not in _FIELDS or name == "energy_kj" or item["value"] is None:
+            continue
+        expected, canonical = _FIELDS[name]
+        value = _convert_unit(item["value"], item["unit"], expected)
+        if value is not None:
+            per_serving[canonical] = {"value": value, "unit": expected, "basis": "per_serving", "source": "label_value"}
     ratios = {}
     energy = density.get("energy")
     protein = density.get("protein")
     sugar = density.get("sugar")
     if energy and energy["value"] > 0 and protein and protein["basis"] == energy["basis"]:
-        ratios["protein_g_per_100_kcal"] = round(
-            protein["value"] * 100 / energy["value"],
-            3,
-        )
+        ratio = protein["value"] / energy["value"] * 100
+        if math.isfinite(ratio):
+            ratios["protein_g_per_100_kcal"] = round(ratio, 3)
     if energy and energy["value"] > 0 and sugar and sugar["basis"] == energy["basis"]:
-        ratios["sugar_energy_percent"] = round(
-            sugar["value"] * 4 * 100 / energy["value"],
-            2,
-        )
+        ratio = sugar["value"] / energy["value"] * 400
+        if math.isfinite(ratio):
+            ratios["sugar_energy_percent"] = round(ratio, 2)
 
     observations = []
-    for nutrient, value, comparison, message in (
-        (
-            "added_sugar",
-            per_serving.get("added_sugar"),
-            per_serving.get("sugar"),
-            "Reported added sugar is greater than reported total sugar; check the label values and units.",
-        ),
-        (
-            "saturated_fat",
-            per_serving.get("saturated_fat"),
-            per_serving.get("total_fat"),
-            "Reported saturated fat is greater than reported total fat; check the label values and units.",
-        ),
+    comparable = density or per_serving
+    for nutrient, parent, message in (
+        ("added_sugar", "sugar", "Added sugar exceeds total sugar."),
+        ("sugar", "carbohydrates", "Total sugar exceeds carbohydrates."),
+        ("saturated_fat", "total_fat", "Saturated fat exceeds total fat."),
+        ("trans_fat", "total_fat", "Trans fat exceeds total fat."),
     ):
+        value, comparison = comparable.get(nutrient), comparable.get(parent)
         if value is not None and comparison is not None and value["value"] > comparison["value"]:
             observations.append(
                 {
                     "type": "LABEL_VALUE_INCONSISTENCY",
                     "nutrient": nutrient,
-                    "message": message,
+                    "message": f"{message} Check the declared values and units.",
                     "values": {"reported": value, "comparison": comparison},
                 }
             )
@@ -233,13 +209,14 @@ def build_nutrition_intelligence(data: Any, *, excess_nutrients: list | None = N
         "version": NUTRITION_INTELLIGENCE_VERSION,
         "status": (
             "available"
-            if density or per_serving
+            if density or per_serving or per_package
             else "insufficient_data"
         ),
         "reported_basis": data.basis,
         "normalized_basis": normalized_basis,
         "nutrient_density_per_100": density,
         "per_serving": per_serving,
+        "per_package": per_package,
         "ratios": ratios,
         "ratio_methods": {
             "protein_g_per_100_kcal": (
@@ -255,6 +232,7 @@ def build_nutrition_intelligence(data: Any, *, excess_nutrients: list | None = N
             set(_CANONICAL_FIELDS)
             - set(density)
             - set(per_serving)
+            - set(per_package)
         ),
         "limitations": [
             "Unit or basis conversions are performed only for recognized units and a stated metric serving size.",

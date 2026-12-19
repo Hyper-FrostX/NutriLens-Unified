@@ -25,7 +25,7 @@ def forwarded_headers(headers, *, request=False):
     return [(key, value) for key, value in headers.raw if key.lower() not in excluded]
 
 
-def create_app(label, food_url: str, frontend: Path, samples: Path):
+def create_app(label, food_url: str, frontend: Path, samples: Path, *, verification: bool = False):
     food = httpx.URL(food_url)
 
     @asynccontextmanager
@@ -70,7 +70,12 @@ def create_app(label, food_url: str, frontend: Path, samples: Path):
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "modules": {"food": "/api/food/health", "label": "/api/label/health"}}
+        return {
+            "status": "ok",
+            "runtime_mode": "verification" if verification else "normal",
+            "verification": verification,
+            "modules": {"food": "/api/food/health", "label": "/api/label/health"},
+        }
 
     @app.api_route("/api/food/{path:path}", methods=PROXY_METHODS)
     async def food_api(request: Request, path: str):

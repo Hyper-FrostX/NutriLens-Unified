@@ -9,6 +9,14 @@ from main import app
 client = TestClient(app)
 
 
+def test_adjacent_date_markings_and_a_wrapped_month_stamp_stay_distinct():
+    report = analyze_label_compliance("MFG | EXP 16/12/2027\nPKD\nNOV-2026", as_of_date=date(2026, 12, 10))
+    dates = {entry["date_type"]: entry for entry in report["date_inspection"]["dates"]}
+    assert dates["manufacturing_date"]["normalized_date"] is None
+    assert dates["expiry_date"]["normalized_date"] == "2027-12-16"
+    assert dates["packing_date"]["normalized_date"] == "2026-11"
+
+
 def test_fssai_format_is_separate_from_official_verification():
     report = analyze_label_compliance("FSSAI License No: 12345678901234")
     license_info = report["fssai_license_information"]
@@ -276,6 +284,15 @@ def test_extraction_api_includes_compliance_report(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["compliance_report"]["legal_compliance_determination"] == "NOT_EVALUATED"
+
+
+def test_unreadable_section_headings_do_not_pass_as_extracted_information():
+    report = analyze_label_compliance("Ingredients:\nNutrition Information")
+    fields = {field["field_name"]: field for field in report["mandatory_declarations"]}
+    for name in ("ingredient_list", "nutrition_information"):
+        assert fields[name]["detected"] is True
+        assert fields[name]["extracted_value"] is None
+        assert fields[name]["validation_status"] == "NEEDS_MANUAL_REVIEW"
 
 
 def test_unconfirmed_corrections_are_not_used_as_analysis_evidence():

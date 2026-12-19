@@ -3,13 +3,16 @@ from app.services.additive_detector import detect_additives, get_curated_additiv
 
 def test_curated_additives_exposes_verification_status_and_scoped_facts():
     all_additives = get_curated_additives()
-    assert len(all_additives) == 31
+    assert len(all_additives) == 39
 
     review_items = get_curated_additives(concern_level="review_required")
     information_items = get_curated_additives(concern_level="informational")
 
-    assert len(review_items) == 29
-    assert len(information_items) == 2
+    assert len(review_items) == 24
+    assert len(information_items) == 15
+    assert {item["id"] for item in information_items if item["verification_status"] == "VERIFIED"} >= {
+        "acacia-gum", "gellan-gum", "lactic-acid",
+    }
 
     for item in all_additives:
         assert "id" in item
@@ -82,12 +85,13 @@ def test_detect_additives_avoids_calling_safe_additives_harmful():
     assert result["counts"]["high"] == 0
     assert result["counts"]["moderate"] == 0
     assert result["counts"]["low"] == 0
-    assert result["counts"]["review_required"] == 3
+    assert result["counts"]["review_required"] == 2
 
-    for additive in result["matched_additives"]:
-        assert additive["concern_level"] == "review_required"
-        assert "purpose" in additive
-        assert "evidence_source" in additive
+    lecithin = next(item for item in result["matched_additives"] if item["id"] == "soy-lecithin")
+    assert lecithin["concern_level"] == "informational"
+    assert lecithin["name"] == "Lecithin"
+    assert lecithin["verification_status"] == "VERIFIED"
+    assert "applicable local rules" in lecithin["verification_scope"]
 
     assert "does not measure product concentration" in result["guidance_note"]
 
@@ -151,3 +155,9 @@ def test_detect_additives_with_clean_label_or_empty():
     assert clean_result["total_additives_detected"] == 0
     assert clean_result["overall_concern"] == "none_detected"
     assert len(clean_result["unmatched_ingredients"]) == 3
+
+
+def test_codex_subcode_does_not_match_a_different_compound():
+    result = detect_additives(["Raising agent (INS500(ii))", "Antioxidant (INS 307b)", "INS 503(i)"])
+    assert {item["ins"] for item in result["matched_additives"]} == {"500(ii)", "307b"}
+    assert all(item["verification_status"] == "VERIFIED" for item in result["matched_additives"])

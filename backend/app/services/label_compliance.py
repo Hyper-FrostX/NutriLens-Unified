@@ -33,7 +33,7 @@ _DATE_TOKEN = re.compile(
     r"\d{1,2}[./-]\d{4}|"
     r"\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|"
     r"[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|"
-    r"[A-Za-z]{3,9}\s+\d{4}"
+    r"[A-Za-z]{3,9}[ /.-]+\d{4}"
     r")(?!\d)",
     re.IGNORECASE,
 )
@@ -76,6 +76,17 @@ REGULATORY_SOURCES = (
         "source_version": "Original Gazette notification; later amendments exist.",
         "verification_status": "REVIEW_REQUIRED",
         "last_reviewed_date": "2026-11-16",
+    },
+    {
+        "id": "fssai_labelling_compendium_ix",
+        "title": "FSSAI Labelling and Display Regulations, Version IX",
+        "issuing_authority": "Food Safety and Standards Authority of India",
+        "publication_date": "2026-12-04",
+        "provisions": "Includes the nutrition declaration bases in Regulation 5(3) and amended provisions with future effective dates.",
+        "source_url": "https://www.fssai.gov.in/docs/food-law/regulations/Comp_Labelling_Display_Version_IX_04_12_2026.pdf",
+        "source_version": "Version IX, 2026-12-04",
+        "verification_status": "VERIFIED",
+        "last_reviewed_date": "2026-12-10",
     },
     {
         "id": "fssai_labelling_compendium_viii",
@@ -472,7 +483,12 @@ def _license_information(
             "original_ocr_text": label_text,
             "correction_applied": True,
         }
-    candidates = _license_candidates(label_text)
+    parser_field = parsed.get("fssai_license_number")
+    parser_value = _raw_value(parser_field)
+    source_text = _source_value(parser_field)
+    candidates = (
+        [(parser_value, source_text)] if parser_value else []
+    ) if parsed.get("vision_provider") == "gemini" else _license_candidates(label_text)
     if len(candidates) == 1:
         extracted_number, source_text = candidates[0]
         normalized_number = _normalize_license_number(extracted_number)
@@ -504,9 +520,6 @@ def _license_information(
             "original_ocr_text": label_text,
         }
 
-    parser_field = parsed.get("fssai_license_number")
-    parser_value = _raw_value(parser_field)
-    source_text = _source_value(parser_field)
     if len(candidates) > 1:
         explanation = "Multiple license-like number candidates were found; select and verify the printed number manually."
         return {
@@ -601,10 +614,15 @@ def _extract_mandatory_fields(
     ingredient_items = parsed.get("ingredients")
     nutrient_fields = parsed.get("nutrients", {})
     original_nutrient_fields = original_parsed.get("nutrients", {})
-    has_nutrition = any(
+    has_values = any(
         isinstance(field, dict) and field.get("value") is not None
         for field in nutrient_fields.values()
-    ) or bool(re.search(r"\bnutrition(?:al)?\s+(?:information|facts|value)\b", label_text, re.I))
+    )
+    has_nutrition = has_values or bool(re.search(r"\bnutrition(?:al)?\s+(?:information|facts|values?)\b", label_text, re.I))
+    has_ingredients = bool(ingredients_text or re.search(r"^\s*ingredients?\s*:", label_text, re.I | re.M))
+    nutrition_needs_review = not parsed.get("basis") or any(
+        isinstance(field, dict) and field.get("issue") for field in nutrient_fields.values()
+    )
     declared = _raw_value(parsed.get("allergens"))
     may_contain = _raw_value(parsed.get("may_contain"))
     veg_info = _vegetarian_information(label_text, ingredient_items)
@@ -619,30 +637,41 @@ def _extract_mandatory_fields(
             ingredients_text,
             _source_value(original_parsed.get("extracted_fields", {}).get("ingredients_text"))
             or _source_value(parsed.get("extracted_fields", {}).get("ingredients_text")),
+            detected=has_ingredients,
             status=(
                 "PASS"
                 if ingredient_items is not None
                 else "NEEDS_MANUAL_REVIEW"
-                if ingredients_text
+                if has_ingredients
                 else "MISSING_INFORMATION"
             ),
             explanation=(
                 "Ingredient text was extracted and split into readable items."
                 if ingredient_items is not None
-                else "Ingredient text was found but could not be reliably split; review the OCR."
+                else "Some ingredient text needs review before it can be shown as a list."
                 if ingredients_text
-                else "No ingredient declaration was detected in OCR text."
+                else "The ingredient section was found, but its list could not be read."
+                if has_ingredients
+                else "No ingredient declaration was found in the label text."
             ),
         ),
         _make_field(
             "nutrition_information",
-            "Nutrition values detected" if has_nutrition else None,
+            "Nutrition values extracted" if has_values else None,
             "\n".join(
                 field["source_text"]
                 for field in original_nutrient_fields.values()
                 if isinstance(field, dict) and field.get("source_text")
             ) or None,
             detected=has_nutrition,
+            status=("NEEDS_MANUAL_REVIEW" if has_nutrition and (not has_values or nutrition_needs_review) else None),
+            explanation=(
+                "Some amounts or their measurement basis need review."
+                if has_values and nutrition_needs_review
+                else "The nutrition section was found, but no usable amounts were read."
+                if has_nutrition and not has_values
+                else None
+            ),
         ),
         _make_field(
             "allergen_declaration",
@@ -687,6 +716,15 @@ def _extract_mandatory_fields(
         ),
     ]
     for field_name, pattern in _FIELD_PATTERNS.items():
+        structured = parsed.get("extracted_fields", {}).get(field_name)
+        if isinstance(structured, dict) and parsed.get("vision_provider") == "gemini":
+            evidence = _source_value(structured)
+            value = _raw_value(structured)
+            fields.append(_make_field(
+                field_name, value, evidence, detected=bool(value or evidence),
+                status="NEEDS_MANUAL_REVIEW" if structured.get("issue") in {"unreadable", "conflicting_images"} else None,
+            ))
+            continue
         lines = _matching_lines(label_text, pattern)
         fields.append(
             _make_field(
@@ -814,7 +852,7 @@ def _parse_date(raw_value: str) -> tuple[str | None, str | None, str | None]:
         if not 1 <= month <= 12:
             return None, "NEEDS_MANUAL_REVIEW", "The month value is impossible."
         return f"{year:04d}-{month:02d}", "PASS", "Only month and year were printed."
-    month_year_name = re.fullmatch(r"([A-Za-z]{3,9})\s+(\d{4})", token)
+    month_year_name = re.fullmatch(r"([A-Za-z]{3,9})[ /.-]+(\d{4})", token)
     if month_year_name:
         month = _MONTH_NAMES.get(month_year_name.group(1).casefold())
         if month is None:
@@ -832,12 +870,19 @@ def _parse_date(raw_value: str) -> tuple[str | None, str | None, str | None]:
 def _date_information(label_text: str, *, as_of_date: date | None = None) -> dict[str, Any]:
     as_of_date = as_of_date or date.today()
     results = []
-    for line in label_text.splitlines():
-        for kind, pattern in _DATE_LABELS.items():
-            match = pattern.search(line)
-            if match is None:
-                continue
-            remainder = line[match.end() :].strip(" \t:;#-")
+    lines = label_text.splitlines()
+    for index, line in enumerate(lines):
+        markers = sorted((match.start(), match.end(), kind) for kind, pattern in _DATE_LABELS.items()
+                         for match in pattern.finditer(line))
+        for marker, (_, end, kind) in enumerate(markers):
+            next_start = markers[marker + 1][0] if marker + 1 < len(markers) else len(line)
+            remainder = line[end:next_start].strip(" \t:;#-|")
+            source = line
+            if not remainder and len(markers) == 1 and index + 1 < len(lines):
+                following = lines[index + 1].strip()
+                if _DATE_TOKEN.fullmatch(following):
+                    remainder = following
+                    source += "\n" + lines[index + 1]
             raw_value_match = _DATE_TOKEN.search(remainder)
             raw_value = raw_value_match.group(0) if raw_value_match else remainder or None
             normalized_date, classification, note = (
@@ -859,7 +904,7 @@ def _date_information(label_text: str, *, as_of_date: date | None = None) -> dic
                     "normalized_date": normalized_date,
                     "classification": result_classification,
                     "explanation": note or "Date was normalized from the labeled OCR text.",
-                    "source_text": line,
+                    "source_text": source,
                     "confidence": None,
                 }
             )
@@ -1403,9 +1448,10 @@ def analyze_label_compliance(
     corrections_confirmed: bool = False,
     extraction_metadata: dict[str, Any] | None = None,
     symbol_review: str | None = None,
+    parsed_evidence: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Inspect OCR evidence without making a legal compliance determination."""
-    original_parsed = parse_label_text(label_text)
+    original_parsed = parsed_evidence if parsed_evidence is not None else parse_label_text(label_text)
     parsed = deepcopy(original_parsed)
     reviewed_fields = (
         _apply_reviewed_corrections(parsed, label_corrections)

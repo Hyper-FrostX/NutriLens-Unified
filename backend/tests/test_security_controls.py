@@ -172,3 +172,20 @@ def test_expensive_api_operations_return_429_per_client_and_operation(
     )
     assert image_again.status_code == 429
     assert image_again.headers["retry-after"].isdigit()
+
+
+def test_label_upload_caps_chunked_multipart_before_ocr(monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "request_rate_limiter", RequestRateLimiter({"extract_label": RateLimitPolicy(4, 60)}))
+    monkeypatch.setattr(main, "MAX_LABEL_REQUEST_BYTES", 150)
+    monkeypatch.setattr(main.label_ocr, "extract_image_data", lambda _: pytest.fail("Oversized multipart reached OCR"))
+
+    def chunks():
+        yield b'--photo\r\nContent-Disposition: form-data; name="file"; filename="label.png"\r\n\r\n'
+        yield b"x" * 100
+        yield b"\r\n--photo--\r\n"
+
+    response = client.post("/extract/label", content=chunks(), headers={"Content-Type": "multipart/form-data; boundary=photo"})
+    assert "content-length" not in response.request.headers
+    assert response.status_code == 413

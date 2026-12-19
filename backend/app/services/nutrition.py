@@ -7,13 +7,17 @@ from typing import Optional
 # 1 teaspoon of sugar is approximately 4 grams.
 GRAMS_PER_TEASPOON_SUGAR = 4.0
 
-# Initial project-defined reference values.
-# These are configurable design thresholds, not regulatory grades.
+# The score retains its historical reference amounts. The 50 g total sugar
+# comparator is project-defined. FSSAI uses 50 g for added sugar only.
 DAILY_REFERENCE_LIMITS = {
     "sugar_g": 50.0,
     "sodium_mg": 2000.0,
     "saturated_fat_g": 22.0,
 }
+FSSAI_LABEL_REFERENCE_URL = (
+    "https://stg-old.fssai.gov.in/upload/uploadfiles/files/"
+    "Comp_Labelling%20Display_Version%20VIII_09_09_2025.pdf#page=10"
+)
 
 # Project-configurable contribution bands. These are informational bands
 # against the references above, not official nutrition grades.
@@ -27,17 +31,20 @@ HEALTH_SCORE_WEIGHTS = {
     "saturated_fat": 30.0,
 }
 HEALTH_SCORE_MINIMUM_CATEGORIES = 2
+HEALTH_SCORE_VERSION = "labellens-health-score-v2"
 HEALTH_SCORE_FORMULA = (
     "For each assessed category, penalty = min(category weight, "
-    "category weight * reported amount / project daily reference). "
+    "category weight * comparison amount / project reference). "
+    "Metric servings are converted to per 100 g or per 100 ml. Other "
+    "clearly declared serving sizes support a serving-only score. "
     "Score = max(0, round(100 - sum(penalties))). At least two of three "
     "categories must be assessable. Total sugar is preferred; added sugar "
-    "is used only when total sugar is unavailable or invalid, never both."
+    "is used as a lower bound on the sugar penalty when total sugar is unavailable."
 )
 EXCESS_THRESHOLD_SOURCE = (
-    "Label Lens project references in app/services/nutrition.py "
-    "(50 g sugars, 2,000 mg sodium, 22 g saturated fat per day) and "
-    "project contribution bands; not official medical or regulatory limits."
+    "FSSAI adult label references: 50 g added sugar, 2,000 mg sodium, "
+    "22 g saturated fat. LabelLens defines the 50 g total sugar "
+    "comparison and the contribution bands."
 )
 _SERVING_SIZE_PATTERN = re.compile(
     r"^\s*(?:about\s+|approx\.?\s*)?"
@@ -50,15 +57,50 @@ _SERVING_SIZE_PATTERN = re.compile(
     r"|^\s*(?:about\s+|approx\.?\s*)?\d+(?:\.\d+)?\s*.*?\(\s*\d+(?:\.\d+)?\s*(?:g|grams?|kg|ml|l|oz|fl\.?\s*oz)\s*\)\s*$",
     re.IGNORECASE,
 )
+_METRIC_AMOUNT = (
+    r"(?P<amount>\d+(?:[.,]\d+)?)\s*"
+    r"(?P<unit>kg|g|gms?|grams?|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?)\b"
+)
 _CONVERTIBLE_SERVING_SIZE_PATTERN = re.compile(
-    r"^\s*(?P<amount>\d+(?:\.\d+)?)\s*"
-    r"(?P<unit>g|grams?|kg|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?)\b",
-    re.IGNORECASE,
+    rf"^\s*(?:(?:about|approx\.?)\s+)?{_METRIC_AMOUNT}\s*(?:\([^)]*\))?\s*$", re.I,
 )
-_METRIC_IN_PARENS_PATTERN = re.compile(
-    r"\(\s*(?P<amount>\d+(?:\.\d+)?)\s*(?P<unit>g|grams?|kg|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?)\s*\)",
-    re.IGNORECASE,
+_METRIC_IN_PARENS_PATTERN = re.compile(rf"\(\s*{_METRIC_AMOUNT}\s*\)\s*$", re.I)
+_NET_QUANTITY_PATTERN = re.compile(
+    r"^(?:net (?:wt\.?|weight|quantity|volume|contents?)\s*[:.]?\s*)?"
+    r"(\d+(?:\.\d+|,\d{1,2})?\s*(?:kg|g(?:ms?)?|grams?|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?))$", re.I,
 )
+
+
+def metric_serving_amount(text: str | None) -> tuple[float, str] | None:
+    """Return an explicitly declared serving in grams or millilitres."""
+    if not text:
+        return None
+    match = _CONVERTIBLE_SERVING_SIZE_PATTERN.fullmatch(text) or _METRIC_IN_PARENS_PATTERN.search(text)
+    if match is None:
+        return None
+    amount = float(match.group("amount").replace(",", "."))
+    unit = match.group("unit").casefold()
+    if unit == "kg" or unit.startswith("l"):
+        amount *= 1000
+    if not math.isfinite(amount) or amount <= 0:
+        return None
+    return amount, "per_100g" if unit in {"kg", "g", "gm", "gms", "gram", "grams"} else "per_100ml"
+
+
+def metric_package_amount(text: str | None) -> tuple[float, str] | None:
+    match = _NET_QUANTITY_PATTERN.fullmatch((text or "").strip())
+    return metric_serving_amount(match[1]) if match else None
+
+
+def has_declared_serving_size(text: str | None) -> bool:
+    if metric_serving_amount(text) is not None:
+        return True
+    if not text or not _SERVING_SIZE_PATTERN.fullmatch(text):
+        return False
+    numbers = re.search(r"(\d+(?:\.\d+)?)(?:\s*/\s*(\d+))?", text)
+    if numbers is None:
+        return False
+    return float(numbers[1]) > 0 and (numbers[2] is None or int(numbers[2]) > 0)
 
 
 def convert_per_serving_to_100_basis(
@@ -68,35 +110,15 @@ def convert_per_serving_to_100_basis(
     """Convert only when a per-serving mass or volume uses known metric units."""
     if not math.isfinite(value) or value < 0:
         raise ValueError("Nutrient values must be finite and non-negative.")
-    if not serving_size_text:
+    metric = metric_serving_amount(serving_size_text)
+    if metric is None:
         return None
-
-    match = _CONVERTIBLE_SERVING_SIZE_PATTERN.match(serving_size_text)
-    if match is None:
-        match = _METRIC_IN_PARENS_PATTERN.search(serving_size_text)
-    if match is None:
+    serving_amount, basis = metric
+    normalized = value / serving_amount * 100
+    if not math.isfinite(normalized):
         return None
-
-    amount = float(match.group("amount"))
-    if amount <= 0:
-        return None
-
-    unit = match.group("unit").casefold()
-    if unit == "kg":
-        serving_amount = amount * 1000
-        basis = "per_100g"
-    elif unit in {"g", "gram", "grams"}:
-        serving_amount = amount
-        basis = "per_100g"
-    elif unit in {"l", "liter", "liters", "litre", "litres"}:
-        serving_amount = amount * 1000
-        basis = "per_100ml"
-    else:
-        serving_amount = amount
-        basis = "per_100ml"
-
     return {
-        "value": round(value * 100 / serving_amount, 4),
+        "value": round(normalized, 4),
         "basis": basis,
     }
 
@@ -184,17 +206,9 @@ def calculate_health_score(
         ),
     }
     valid_basis = basis in {"per_serving", "per_100g", "per_100ml"}
-    serving_size_match = (
-        re.search(r"(\d+(?:\.\d+)?)", serving_size_text)
-        if serving_size_text
-        else None
-    )
-    serving_size_valid = bool(
-        serving_size_text
-        and _SERVING_SIZE_PATTERN.fullmatch(serving_size_text)
-        and serving_size_match
-        and float(serving_size_match.group(1)) > 0
-    )
+    serving_size_valid = has_declared_serving_size(serving_size_text)
+    metric = metric_serving_amount(serving_size_text) if basis == "per_serving" else None
+    comparison_basis = metric[1] if metric else basis if valid_basis else None
 
     def valid_candidate(name: str) -> bool:
         value, unit, expected_unit = candidates[name]
@@ -241,7 +255,7 @@ def calculate_health_score(
     unavailable_reasons = []
     if not valid_basis:
         unavailable_reasons.append(
-            "The measurement basis is missing or ambiguous."
+            "Confirm a per-serving, per-100 g or per-100 ml declaration to calculate the score."
         )
     elif basis == "per_serving" and not serving_size_valid:
         unavailable_reasons.append(
@@ -251,11 +265,6 @@ def calculate_health_score(
     valid_categories = category_inputs if valid_basis and (
         basis != "per_serving" or serving_size_valid
     ) else []
-    completeness = {
-        "assessed": len(valid_categories),
-        "total": len(HEALTH_SCORE_WEIGHTS),
-        "text": f"{len(valid_categories)} of {len(HEALTH_SCORE_WEIGHTS)} nutrient categories assessed",
-    }
     missing = [
         label for key, label in (("sugars", "total or added sugar"), ("sodium", "sodium or salt"),
                                 ("saturated_fat", "saturated fat"))
@@ -276,7 +285,11 @@ def calculate_health_score(
     )
     for category, label, value, unit, reference in valid_categories:
         weight = HEALTH_SCORE_WEIGHTS[category]
-        penalty = min(weight, weight * value / reference)
+        equivalent = convert_per_serving_to_100_basis(value, serving_size_text) if metric else None
+        if metric and equivalent is None:
+            continue
+        compared_value = equivalent["value"] if equivalent else value
+        penalty = weight * min(compared_value / reference, 1)
         total_penalty += penalty
         factors.append(
             {
@@ -285,6 +298,8 @@ def calculate_health_score(
                 "value": value,
                 "unit": unit,
                 "basis": basis,
+                "comparison_value": compared_value,
+                "comparison_basis": comparison_basis,
                 "serving_size_text": (
                     serving_size_text if basis == "per_serving" else None
                 ),
@@ -292,15 +307,20 @@ def calculate_health_score(
                 "weight": weight,
                 "penalty": round(penalty, 2),
                 "explanation": (
-                    f"{label} at {value:g} {unit} {factor_basis} uses "
-                    f"{value / reference * 100:.1f}% of its configured "
-                    f"project reference and contributes a capped "
-                    f"{penalty:.2f}-point penalty (maximum {weight:g})."
+                    f"{label} is {value:g} {unit} {factor_basis}. "
+                    + (f"The comparison uses {compared_value:g} {unit} per 100 "
+                       f"{'g' if comparison_basis == 'per_100g' else 'ml'}. " if equivalent else "")
+                    + f"That contributes a {penalty:.2f}-point penalty on a {weight:g}-point scale."
                 ),
             }
         )
+    completeness = {
+        "assessed": len(factors),
+        "total": len(HEALTH_SCORE_WEIGHTS),
+        "text": f"{len(factors)} of {len(HEALTH_SCORE_WEIGHTS)} nutrient categories assessed",
+    }
 
-    if len(valid_categories) < HEALTH_SCORE_MINIMUM_CATEGORIES:
+    if len(factors) < HEALTH_SCORE_MINIMUM_CATEGORIES:
         if not valid_categories:
             unavailable_reasons.append(
                 "No nutrient category has both a usable value and unit."
@@ -311,6 +331,8 @@ def calculate_health_score(
             )
         return {
             "status": "unavailable",
+            "score_version": HEALTH_SCORE_VERSION,
+            "comparison_basis": None,
             "score": None,
             "data_completeness": completeness,
             "factors": factors,
@@ -324,12 +346,19 @@ def calculate_health_score(
         weight for category, weight in HEALTH_SCORE_WEIGHTS.items()
         if category not in {factor["category"] for factor in factors}
     )
+    if sugar_name == "added_sugar":
+        sugar_factor = next((factor for factor in factors if factor["category"] == "sugars"), None)
+        if sugar_factor:
+            missing_weight += HEALTH_SCORE_WEIGHTS["sugars"] - sugar_factor["penalty"]
+            missing.append("total sugar (added sugar provides a lower bound)")
     score_interval = {
         "min": max(0, round(100 - total_penalty - missing_weight)),
         "max": score,
     }
     return {
         "status": "available",
+        "score_version": HEALTH_SCORE_VERSION,
+        "comparison_basis": comparison_basis,
         "score": score,
         "coverage": "partial" if missing_weight else "full",
         "score_interval": score_interval,
@@ -338,10 +367,10 @@ def calculate_health_score(
         "data_completeness": completeness,
         "factors": factors,
         "explanation": (
-            "The score reflects only the valid nutrient categories listed "
-            "below. A higher score means lower values relative to the "
-            "prototype's configured references; it is not a validated "
-            "measure of overall health."
+            "Experimental LabelLens assessment using the available nutrient values. "
+            + ("Compare products only on the same per-100 basis."
+               if comparison_basis in {"per_100g", "per_100ml"}
+               else "This score applies to the declared serving only.")
         ),
         "formula": HEALTH_SCORE_FORMULA,
     }
@@ -434,17 +463,8 @@ def analyze_excess_nutrients(
         ),
     )
     valid_basis = basis in {"per_serving", "per_100g", "per_100ml"}
-    serving_amount_match = (
-        re.search(r"(\d+(?:\.\d+)?)", serving_size_text)
-        if serving_size_text
-        else None
-    )
-    serving_size_known = bool(
-        serving_size_text
-        and _SERVING_SIZE_PATTERN.fullmatch(serving_size_text)
-        and serving_amount_match
-        and float(serving_amount_match.group(1)) > 0
-    )
+    serving_size_known = has_declared_serving_size(serving_size_text)
+    serving = metric_serving_amount(serving_size_text)
     assessments = []
 
     for nutrient, label, value, expected_unit, reference_key in definitions:
@@ -471,6 +491,10 @@ def analyze_excess_nutrients(
             "status": "Unable to assess",
             "explanation": "",
             "threshold_source": EXCESS_THRESHOLD_SOURCE,
+            "reference_kind": "project_total_sugar_comparator" if nutrient == "total_sugar" else "fssai_adult_label_reference",
+            "reference_source_url": None if nutrient == "total_sugar" else FSSAI_LABEL_REFERENCE_URL,
+            "contribution_value": None,
+            "contribution_basis": None,
             "needs_review": True,
             "percentage_of_project_reference": None,
             "equivalent_value": None,
@@ -491,8 +515,8 @@ def analyze_excess_nutrients(
             )
         elif not valid_basis:
             assessment["explanation"] = (
-                "The measurement basis is missing or ambiguous. Confirm "
-                "whether the value is per serving, per 100 g, or per 100 ml."
+                "Confirm a per-serving, per-100 g or per-100 ml declaration "
+                "to calculate a contribution."
             )
         elif basis == "per_serving" and not serving_size_known:
             assessment["explanation"] = (
@@ -500,7 +524,16 @@ def analyze_excess_nutrients(
                 "and unit shown on the label before interpreting this value."
             )
         else:
-            contribution = assess_nutrient(value, reference)
+            contribution_value = value
+            contribution_basis = basis
+            if serving and serving[1] == basis:
+                contribution_value = value * (serving[0] / 100)
+                contribution_basis = "per_serving"
+            if not math.isfinite(contribution_value):
+                assessment["explanation"] = "The stated serving and nutrient amount could not be converted."
+                assessments.append(assessment)
+                continue
+            contribution = assess_nutrient(contribution_value, reference)
             equivalent = (
                 convert_per_serving_to_100_basis(value, serving_size_text)
                 if basis == "per_serving"
@@ -510,6 +543,12 @@ def analyze_excess_nutrients(
                 assessment["equivalent_value"] = equivalent["value"]
                 assessment["equivalent_basis"] = equivalent["basis"]
             percentage = contribution["percentage_of_daily_limit"]
+            if not math.isfinite(percentage):
+                assessment["explanation"] = "The nutrient amount is outside the supported calculation range."
+                assessments.append(assessment)
+                continue
+            assessment["contribution_value"] = contribution_value
+            assessment["contribution_basis"] = contribution_basis
             assessment["percentage_of_project_reference"] = percentage
             assessment["needs_review"] = False
             if percentage < EXCESS_CONTRIBUTION_BANDS["lower_max_percent"]:
@@ -537,16 +576,15 @@ def analyze_excess_nutrients(
                 )
             readable_basis = (
                 f"per serving ({serving_size_text.strip()})"
-                if basis == "per_serving"
+                if contribution_basis == "per_serving"
                 else "per 100 g"
                 if basis == "per_100g"
                 else "per 100 ml"
             )
             assessment["explanation"] = (
-                f"{value:g} {unit} {readable_basis} is "
-                f"{percentage:g}% of the project's configured daily "
-                f"reference, which is {band_explanation}. This is an "
-                "informational comparison, not a health or safety judgment."
+                f"{contribution_value:g} {unit} {readable_basis} is "
+                f"{percentage:g}% of the daily comparison reference. "
+                f"The LabelLens band is {band_explanation}."
             )
 
         assessments.append(assessment)

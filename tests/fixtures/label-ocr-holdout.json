@@ -9,6 +9,8 @@
     "image": "parle-g-ingredients.jpg",
     "source": "https://images.openfoodfacts.org/images/products/890/171/910/1090/ingredients_en.16.full.jpg",
     "product": "Parle-G Gluco Biscuits",
+    "category": "biscuits",
+    "allergens": ["wheat", "gluten", "dairy"],
     "ingredients": ["wheat flour (67.1%)", "sugar", "vegetable oil (palm oil)", "glucose-fructose syrup", "raising agents [ammonium carbonates, sodium carbonates]", "salt", "milk solids (0.6%)", "artificial flavouring", "emulsifier of vegetable origin [diacetyltartaric and fatty acid esters of glycerol]"]
   },
   {
@@ -20,12 +22,14 @@
   {
     "image": "lays-masala-ingredients.jpg",
     "source": "https://images.openfoodfacts.org/images/products/890/149/100/0789/ingredients_en.7.full.jpg",
+    "allergens": [],
     "ingredients": ["potato", "edible vegetable oil (palmolein oil, rice bran oil)", "spices & condiments (onion powder, chilli powder, dried mango powder, coriander seed powder, ginger powder, garlic powder, black pepper powder, spices extract, turmeric powder)", "iodised salt", "black salt", "sugar", "tomato powder", "citric acid (330)"]
   },
   {
     "image": "lays-masala-front.jpg",
     "source": "https://images.openfoodfacts.org/images/products/890/149/100/0789/front_en.30.full.jpg",
-    "product": "Lay's India's Magic Masala"
+    "product": "Lay's India's Magic Masala",
+    "category": "potato chips"
   },
   {
     "image": "thai-noodles-nutrition.jpg",
@@ -36,11 +40,15 @@
   {
     "image": "thai-noodles-ingredients.jpg",
     "source": "https://images.openfoodfacts.org/images/products/073/762/806/4502/ingredients_en.10.full.jpg",
+    "category": "instant noodles",
+    "allergens": ["peanuts", "soy", "sesame"],
     "ingredients": ["rice noodles (rice, water)", "seasoning packet (peanut, sugar, salt, corn starch, spices [chili, cinnamon, pepper, cumin, clove], hydrolyzed soy protein, green onions, citric acid, peanut oil, sesame oil, natural flavor)"]
   },
   {
     "image": "whey-nutrition.jpg",
     "source": "https://images.openfoodfacts.org/images/products/074/892/702/8614/nutrition_en.106.full.jpg",
+    "category": "protein powder",
+    "allergens": ["dairy", "soy"],
     "basis": "per_serving",
     "nutrients": {"energy_kcal": [120, "kcal"], "total_fat_g": [1.5, "g"], "saturated_fat_g": [1, "g"], "cholesterol_mg": [55, "mg"], "sodium_mg": [130, "mg"], "carbohydrates_g": [3, "g"], "sugar_g": [1, "g"], "protein_g": [24, "g"]},
     "ingredients": ["protein blend (whey protein isolate, whey protein concentrate, hydrolyzed whey protein)", "cocoa powder (processed with alkali)", "sunflower and/or soy lecithin", "natural and artificial flavor", "acesulfame potassium"]
@@ -54,7 +62,8 @@
   {
     "image": "amul-taaza-front.jpg",
     "source": "https://images.openfoodfacts.org/images/products/890/126/215/0064/front_en.37.full.jpg",
-    "product": "Amul Taaza"
+    "product": "Amul Taaza",
+    "category": "milk"
   },
   {
     "image": "amul-pouch-nutrition.jpg",

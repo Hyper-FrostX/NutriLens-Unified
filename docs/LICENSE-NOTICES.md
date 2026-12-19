@@ -1,5 +1,7 @@
 # Distribution and attribution
 
+PaddlePaddle publishes Label Scanning's optional PP-OCRv5 mobile detector and English recognizer under Apache 2.0. The local installer downloads each model and its configuration from the pinned upstream revision and verifies their digests. [Detector release](https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/tree/e6f4fa85f00e168c862bc462aebca69eef9b3d3d) · [Recognizer release](https://huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx/tree/3fafbc3b5dcf93dd72add9f48368be8a3a2cd33b)
+
 LabelLens combines the LabelLens project with source and model assets from the verified NutriAI release. The project owner confirmed rights-holder permission for public distribution of the NutriAI-derived application source, trained models and inference ZIP, demo assets, and optional PortionNet materials. The original inference archive retains its filename and embedded notices to preserve its verified digest and provenance. Applicable upstream terms and attributions still apply.
 
 The original unified source ZIP, model ZIP, benchmark ZIP, and screenshots were prepared for private academic review. The following notes record that review. The separately packaged benchmark fixtures remain outside this release.
@@ -23,3 +25,7 @@ The original review recorded the items below before the public release permissio
 | PortionNet source and diagram | The imported optional implementation retains its author credits and paper citation. The upstream GitHub metadata reports no detected license. Verify a grant for the code and diagram before public redistribution. [PortionNet repository metadata](https://api.github.com/repos/darrinbright/PortionNet) |
 
 [Upstream model, nutrition, dataset and fixture notices](../food/deployment/LICENSE-NOTICES.md) · [LabelLens ingredient evidence](../backend/docs/ingredient-evidence-sources.md)
+
+Label Scanning installs the public ZXing-C++ Python wheel for offline barcode reading under Apache-2.0. Open Food Facts photos used in the public OCR manifests are attributed through their revision URLs. The manifests include annotations and hashes. [ZXing-C++ license](https://github.com/zxing-cpp/zxing-cpp/blob/master/LICENSE) · [Open Food Facts image terms](https://openfoodfacts.github.io/openfoodfacts-server/api/tutorials/license-be-on-the-legal-side/)
+
+The bundled Label Scanning recommendation snapshot is derived from Open Food Facts community data. The database is under ODbL and individual contents under DbCL; the derived snapshot is provided under ODbL share-alike terms. No product images are bundled. See the [snapshot attribution notice](../backend/app/data/OPEN-FOOD-FACTS-ATTRIBUTION.md), [official API documentation](https://openfoodfacts.github.io/openfoodfacts-server/api/) and [license guidance](https://openfoodfacts.github.io/openfoodfacts-server/api/tutorials/license-be-on-the-legal-side/).

@@ -6,13 +6,28 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 LABEL_PNG = Path(__file__).parent / "fixtures" / "packaged-label.png"
-BASE = os.environ.get("LABELLENS_TEST_URL", "http://127.0.0.1:8000")
+BASE = os.environ.get("LABELLENS_TEST_URL", "").rstrip("/")
+
+
+@pytest.fixture(scope="module", autouse=True)
+def require_verification_gateway():
+    url = urlsplit(BASE)
+    if (url.scheme != "http" or url.hostname != "127.0.0.1" or not url.port
+            or url.username is not None or url.path or url.query or url.fragment):
+        pytest.exit("Set LABELLENS_TEST_URL to a local gateway started with --verification-state.", returncode=2)
+    with httpx.Client(base_url=BASE, timeout=5, trust_env=False) as client:
+        response = client.get("/api/health")
+        if (not response.is_success
+                or response.json().get("verification") is not True
+                or response.json().get("runtime_mode") != "verification"):
+            pytest.exit("HTTP tests require a gateway started with --verification-state.", returncode=2)
 
 
 @pytest.fixture
@@ -23,7 +38,7 @@ def client():
 
 def test_public_homepage_and_spa_routes(client):
     home = client.get("/")
-    assert home.status_code == 200 and "<title>NutriLens</title>" in home.text
+    assert home.status_code == 200 and "<title>LabelLens</title>" in home.text
     assert home.headers["content-type"].startswith("text/html")
     assert home.headers["cache-control"] == "no-cache"
     assert "data-unified" in home.text
@@ -53,7 +68,8 @@ def test_frontend_assets_and_favicon(client):
     assert client.head("/favicon.ico", follow_redirects=True).status_code == 200
     assert client.get("/samples/thali.jpg").headers["content-type"] == "image/jpeg"
     manifest = client.get("/manifest.webmanifest")
-    assert manifest.json()["name"] == "NutriLens"
+    assert manifest.json()["name"] == "LabelLens"
+    assert any(shortcut["url"] == "/label-scanning" for shortcut in manifest.json()["shortcuts"])
     assert manifest.headers["content-type"].startswith("application/manifest+json")
     worker = client.get("/sw.js")
     assert worker.is_success and worker.headers["service-worker-allowed"] == "/"
@@ -65,7 +81,10 @@ def test_backend_namespaces(client):
     assert client.get("/api/unknown").status_code == 404
     assert client.get("/api/food/unknown").status_code == 404
     assert client.get("/api/label/unknown").status_code == 404
-    assert client.get("/api/health").json()["status"] == "ok"
+    health = client.get("/api/health").json()
+    assert health["status"] == "ok"
+    assert health["runtime_mode"] == "verification"
+    assert health["verification"] is True
     assert client.get("/api/label/health").is_success
     health = client.get("/api/food/health").json()
     assert health["models"]["classification"]["classes"] == 36
@@ -153,7 +172,11 @@ def test_label_ocr_rule_analysis_and_history(client):
     assert client.get(f"/api/label/scans/{scan_id}", headers=headers).is_success
     assert client.get("/api/label/scans").status_code == 401
 
-    criteria = {"sugar_g": 9, "sugar_unit": "g", "sodium_mg": 100, "sodium_unit": "mg"}
+    # Use a distinct goal and amount so catalog additions cannot displace the saved candidate.
+    criteria = {
+        "sugar_g": 9, "sugar_unit": "g", "sodium_mg": 100, "sodium_unit": "mg",
+        "additional_nutrients": {"protein_g": {"value": 30, "unit": "g"}},
+    }
     for name, basis in (("Lower sugar wheat biscuits", "per_100g"), ("Noncomparable drink", "per_100ml")):
         stored = client.post("/api/label/analyze/product", headers=headers, json={
             **criteria, "product_name": name, "basis": basis, "save_to_history": True, "corrections_confirmed": True,
@@ -163,6 +186,8 @@ def test_label_ocr_rule_analysis_and_history(client):
     compared = client.post("/api/label/analyze/product", headers=headers, json={
         "product_name": payload["product_name"], "basis": "per_100g",
         "sugar_g": 28, "sugar_unit": "g", "sodium_mg": 820, "sodium_unit": "mg",
+        "recommendation_goal": "higher_protein",
+        "additional_nutrients": {"protein_g": {"value": 20, "unit": "g"}},
     })
     compared.raise_for_status()
     alternatives = compared.json()["alternatives"]
@@ -294,7 +319,12 @@ def test_guest_gets_partial_score_allergen_evidence_and_reference_labels(client)
     }).json()
     assert corrected["nutrition"]["health_score"]["score"] == 98
     assert corrected["allergen_analysis"]["status"] == "no_findings"
-    assert corrected["alternatives"]["status"] == "NOT_AVAILABLE"
+    assert corrected["alternatives"]["status"] == "POTENTIAL_ALTERNATIVES"
+    assert corrected["alternatives"]["items"]
+    assert all(item["source_provenance"]["source_url"].startswith("https://")
+               for item in corrected["alternatives"]["items"])
+    assert all(item["profile_compatibility"] == "NEEDS_REVIEW"
+               for item in corrected["alternatives"]["items"])
     assert "Compare biscuits" in corrected["alternatives"]["general_guidance"]
 
 

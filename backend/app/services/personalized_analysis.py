@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 
 from app.models import User
+from app.services.ingredient_allergen_aliases import AMBIGUOUS_ALLERGEN_ALIASES
 from app.services.ingredient_analysis import (
     analyze_ingredients,
     contains_exact_phrase,
@@ -14,11 +15,14 @@ _CONDITION_NUTRIENTS = {
     "Diabetes": ("total_sugar", "added_sugar"),
     "Hypertension": ("sodium",),
     "Heart disease": ("sodium", "saturated_fat"),
+    "Heart Health Concerns": ("sodium", "saturated_fat"),
+    "High Cholesterol": ("saturated_fat",),
     "Kidney disease": ("sodium",),
+    "Kidney Health Concerns": ("sodium",),
 }
 _PERSONAL_WARNING_MIN_PERCENT = EXCESS_CONTRIBUTION_BANDS["lower_max_percent"]
 _SUGAR_ALIASES = ("sugar", "sugars", "total sugar", "added sugar")
-_PKU_ALIASES = ("aspartame", "phenylalanine")
+_PKU_ALIASES = ("aspartame", "phenylalanine", "E951", "E 951", "INS 951")
 _PERSONAL_ANALYSIS_NOTE = (
     "Personalized findings compare label evidence with the saved profile; "
     "they are informational, do not diagnose or determine medical safety, "
@@ -92,12 +96,13 @@ def _collect_allergen_findings(
     findings = []
     seen = set()
 
-    def add_finding(allergen: str, source: str, matched_text: str) -> None:
+    def add_finding(allergen: str, source: str, matched_text: str, matched_alias: str) -> None:
         key = (allergen.casefold(), source, matched_text.casefold())
         if key in seen:
             return
         seen.add(key)
         precautionary = source in {"may_contain_statement", "cross_contact"}
+        suspected = (allergen, matched_alias) in AMBIGUOUS_ALLERGEN_ALIASES
         findings.append(
             {
                 "allergen": allergen,
@@ -105,17 +110,24 @@ def _collect_allergen_findings(
                 "category": (
                     "precautionary_warning"
                     if precautionary
+                    else "suspected_match"
+                    if suspected
                     else "ingredient_match"
                     if source == "ingredient"
                     else "declared_allergen_match"
                 ),
-                "severity": "warning" if precautionary else "detected_concern",
+                "severity": "warning" if precautionary or suspected else "detected_concern",
                 "matched_text": matched_text,
+                "matched_alias": matched_alias,
                 "explanation": (
-                    "The label says this allergen may be present; this is a "
+                    "The label declares shared equipment or facility cross-contact."
+                    if source == "cross_contact"
+                    else "The label says this allergen may be present; this is a "
                     "precautionary statement, not confirmation that it is an "
                     "ingredient."
                     if precautionary
+                    else "The ingredient name is ambiguous. Check the package for a specific declaration."
+                    if suspected
                     else (
                         f"The label's {source.replace('_', ' ')} text matches "
                         f"the saved {allergen} preference. This match is not a "
@@ -134,37 +146,24 @@ def _collect_allergen_findings(
                 knowledge_records,
             )
             if matched_alias:
-                add_finding(allergen, "ingredient", item)
-        for declaration in _as_text_items(declared_allergens):
-            if match_allergen_text(
-                allergen,
-                declaration,
-                knowledge_records=knowledge_records,
-            ):
-                add_finding(allergen, "declared_allergen", declaration)
-        for declaration in _as_text_items(may_contain):
-            if match_allergen_text(
-                allergen,
-                declaration,
-                knowledge_records=knowledge_records,
-            ):
-                add_finding(allergen, "may_contain_statement", declaration)
-        for declaration in _as_text_items(cross_contact):
-            if match_allergen_text(allergen, declaration, knowledge_records=knowledge_records):
-                add_finding(allergen, "cross_contact", declaration)
+                add_finding(allergen, "ingredient", item, matched_alias)
+        for source, declarations in (
+            ("declared_allergen", declared_allergens),
+            ("may_contain_statement", may_contain),
+            ("cross_contact", cross_contact),
+        ):
+            for declaration in _as_text_items(declarations):
+                matched_alias = match_allergen_text(allergen, declaration, knowledge_records=knowledge_records)
+                if matched_alias:
+                    add_finding(allergen, source, declaration, matched_alias)
     return findings
 
 
 def profile_factors(user: User | None, scan_preferences=None) -> tuple[list[str], list[str]]:
     if scan_preferences is not None:
-        custom = [
-            selection.custom_allergen_name
-            for selection in getattr(user, "allergen_selections", [])
-            if selection.allergen is None and selection.custom_allergen_name
-        ]
         return (
             list(dict.fromkeys(choice.value for choice in scan_preferences.health_conditions)),
-            list(dict.fromkeys([*(choice.value for choice in scan_preferences.allergens), *custom])),
+            list(dict.fromkeys(choice.value for choice in scan_preferences.allergens)),
         )
     conditions = [
         selection.condition.name
@@ -203,15 +202,20 @@ def _condition_nutrition_findings(
             continue
 
         percentage = assessment["percentage_of_project_reference"]
+        if assessment["contribution_basis"] in {"per_100g", "per_100ml"}:
+            missing.append(
+                f"A compatible metric serving size is needed to estimate {nutrient_name.replace('_', ' ')} per serving."
+            )
         if percentage is not None and percentage >= _PERSONAL_WARNING_MIN_PERCENT:
             findings.append(
                 {
                     "finding_type": "nutrient_reference_signal",
                     "severity": "warning",
                     "title": f"{assessment['nutrient'].replace('_', ' ').capitalize()} label value",
+                    "nutrient": assessment["nutrient"],
                     "description": (
-                        f"{assessment['value']:g} {assessment['unit']} on the "
-                        f"reported basis is {percentage:g}% of the configured "
+                        f"{assessment['contribution_value']:g} {assessment['unit']} "
+                        f"{assessment['contribution_basis'].replace('_', ' ')} is {percentage:g}% of the configured "
                         "project reference. This is a label comparison, not "
                         "a condition-specific medical threshold."
                     ),
@@ -219,10 +223,13 @@ def _condition_nutrition_findings(
                         "value": assessment["value"],
                         "unit": assessment["unit"],
                         "basis": assessment["basis"],
+                        "contribution_value": assessment["contribution_value"],
+                        "contribution_basis": assessment["contribution_basis"],
                         "project_reference_value": assessment[
                             "project_reference_value"
                         ],
                         "percentage_of_project_reference": percentage,
+                        "project_band_threshold_percent": _PERSONAL_WARNING_MIN_PERCENT,
                     },
                 }
             )
@@ -236,6 +243,7 @@ def _condition_assessments(
     ingredient_items: Sequence[str] | None,
     declared_allergens: Sequence[str] | None,
     may_contain: Sequence[str] | None,
+    cross_contact: Sequence[str] | None,
     ingredient_text_available: bool,
     allergen_declarations_available: bool,
     excess_nutrients: Sequence[dict],
@@ -264,6 +272,7 @@ def _condition_assessments(
                     ingredient_items=ingredient_items,
                     declared_allergens=declared_allergens,
                     may_contain=may_contain,
+                    cross_contact=cross_contact,
                     knowledge_records=knowledge_records,
                 )
             findings.extend(
@@ -296,6 +305,7 @@ def _condition_assessments(
                 ("ingredient", _as_text_items(ingredient_items)),
                 ("declared_allergen", _as_text_items(declared_allergens)),
                 ("may_contain_statement", _as_text_items(may_contain)),
+                ("cross_contact", _as_text_items(cross_contact)),
             ]
             for source, texts in evidence_sources:
                 for text in texts:
@@ -313,7 +323,7 @@ def _condition_assessments(
                                 "finding_type": "phenylalanine_related_label_evidence",
                                 "severity": (
                                     "warning"
-                                    if source == "may_contain_statement"
+                                    if source in {"may_contain_statement", "cross_contact"}
                                     else "detected_concern"
                                 ),
                                 "title": f"{matched.capitalize()} label text",
@@ -346,7 +356,7 @@ def _condition_assessments(
                 condition,
                 excess_nutrients,
             )
-            if condition == "Kidney disease":
+            if condition in {"Kidney disease", "Kidney Health Concerns"}:
                 missing.append(
                     "The current label pipeline does not assess potassium, "
                     "phosphorus, or other kidney-specific nutrition factors."
@@ -438,7 +448,7 @@ def analyze_personalized_label(
         allergen_status = "not_configured"
     elif allergen_findings:
         allergen_status = "matches_found"
-    elif allergen_missing:
+    elif not ingredient_text_available:
         allergen_status = "unknown"
     else:
         allergen_status = "no_match_in_available_evidence"
@@ -448,7 +458,8 @@ def analyze_personalized_label(
         allergen_findings=allergen_findings,
         ingredient_items=ingredient_items,
         declared_allergens=declared_allergens,
-        may_contain=[*(may_contain or []), *(cross_contact or [])],
+        may_contain=may_contain,
+        cross_contact=cross_contact,
         ingredient_text_available=ingredient_text_available,
         allergen_declarations_available=allergen_declarations_available,
         excess_nutrients=general_analysis["excess_nutrients"],

@@ -2,6 +2,12 @@ import re
 from copy import deepcopy
 from datetime import date
 
+from app.data.verified_additives import (
+    CODEX_REVIEW_DATE,
+    CODEX_SCOPE,
+    CODEX_SOURCE_NAME,
+    VERIFIED_CODEX_ADDITIVES,
+)
 from app.services.ingredient_allergen_aliases import ALLERGEN_ALIASES
 from app.services.ingredient_analysis import INGREDIENT_KNOWLEDGE_BASE
 
@@ -279,6 +285,38 @@ def get_curated_ingredient_records() -> list[dict]:
                     "reviewed_at": _REVIEW_DATE,
                 }
             )
+
+    for additive in VERIFIED_CODEX_ADDITIVES:
+        identifiers = [("INS", additive.ins)]
+        if additive.e_number:
+            identifiers.append(("E_NUMBER", additive.e_number))
+        records_by_name[additive.name.casefold()] = {
+            "canonical_name": additive.name,
+            "aliases": list(additive.aliases),
+            "description": additive.function,
+            "function": additive.function,
+            "ingredient_type": "food_additive",
+            "categories": [additive.category],
+            "functions": [additive.function],
+            "identifiers": identifiers,
+            "allergens": [],
+            "evidence": [],
+            "regulatory_references": [{
+                "jurisdiction": "International",
+                "framework": "Codex GSFA",
+                "status": "Category-specific provisions published",
+                "usage_conditions": CODEX_SCOPE,
+                "source_name": CODEX_SOURCE_NAME,
+                "source_url": additive.source_url,
+                "verified": True,
+                "reviewed_at": CODEX_REVIEW_DATE,
+            }],
+            "evidence_quality": "source_backed",
+            "verification_status": "VERIFIED",
+            "last_reviewed_at": CODEX_REVIEW_DATE,
+            "concern_status": "unknown",
+            "explanation": f"{additive.function}. {CODEX_SCOPE}",
+        }
 
     allergens = []
     for canonical_name, aliases in ALLERGEN_ALIASES.items():

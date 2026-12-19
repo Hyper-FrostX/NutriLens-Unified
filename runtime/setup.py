@@ -34,6 +34,8 @@ def main():
     parser.add_argument("--torch", choices=("cpu", "cuda"), default="cpu",
                         help="Windows wheel variant. macOS wheels support CPU and eligible MPS devices.")
     parser.add_argument("--models", help="Use an alternate local copy of the matching inference archive.")
+    parser.add_argument("--label-ocr-models", action="store_true",
+                        help="Install the optional CPU PP-OCRv5 detector and recognizer for Label Scanning.")
     args = parser.parse_args()
     if sys.version_info[:2] != (3, 14):
         parser.error("Use Python 3.14.")
@@ -53,6 +55,9 @@ def main():
     label_python = ensure_env("label", env)
     food_python = ensure_env("food", env)
     run([label_python, "-m", "pip", "install", "-r", LABEL / "requirements.txt"], env=env)
+    if args.label_ocr_models:
+        run([label_python, "-m", "pip", "install", "-r", LABEL / "requirements-ppocr.txt"], env=env)
+        run([label_python, ROOT / "runtime" / "install_label_ocr.py"], env=env)
     if sys.platform == "darwin":
         run([food_python, "-m", "pip", "install", "-r", food_dir / "requirements-macos.txt"], env=env)
     else:

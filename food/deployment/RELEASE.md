@@ -9,7 +9,7 @@ Install 64-bit CPython 3.14 with the Windows `py` launcher and open PowerShell.
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup_windows.ps1 -Device cpu
 .\.venv-release\Scripts\python.exe backend/tools/verify_model_integrity.py --install ..\nutriai-inference-private.zip
-powershell -ExecutionPolicy Bypass -File .\start_windows.ps1 -Device cpu
+powershell -ExecutionPolicy Bypass -File .\start_windows.ps1 --normal-state --device cpu
 ```
 
 For a fresh installation with a compatible NVIDIA driver, use `-Device cuda` for setup and startup. Keep the original development environment by supplying it to the startup script with `-Python .\backend\venv\Scripts\python.exe` from the development workspace. The model installer checks bytes and SHA-256 for all four weights and installs under `backend/models/release`. An existing installation is verified in place.
@@ -21,7 +21,7 @@ Use macOS 14 or later and native arm64 CPython 3.14. The launcher selects Metal 
 ```bash
 bash setup_macos.sh
 .venv-release/bin/python backend/tools/verify_model_integrity.py --install ../nutriai-inference-private.zip
-bash start_macos.sh --device auto
+bash start_macos.sh --normal-state --device auto
 ```
 
 ## Startup and rollback

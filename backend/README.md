@@ -1,369 +1,101 @@
-# Backend setup
+# Label Scanning backend
 
-From this directory, install the Python dependencies with:
+The unified launcher starts the FastAPI label backend, applies the Alembic migrations, and seeds the offline ingredient and product catalogs. Follow the [root setup guide](../README.md) for Windows and macOS. The live gateway serves the application at `http://127.0.0.1:8000` and mounts this backend under `/api/label`.
 
-```powershell
-python -m pip install -r requirements.txt
-```
+[Label Scanning architecture, extraction and verification](../docs/LABEL-SCANNING.md)
 
-For a fresh local setup, copy `.env.example` only when `.env` does not already
-exist, then configure the database and JWT settings:
+## Configuration
 
-```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-python -m alembic upgrade head
-python -m uvicorn main:app --reload --port 8000
-```
+The unified launcher stores Label Scanning state in its own SQLite database. Set `LABEL_DATABASE_URL` in the root environment to use PostgreSQL instead. For standalone backend development, use `DATABASE_URL` and a stable, locally generated `JWT_SECRET_KEY` of at least 32 bytes. The standalone examples are in [backend/.env.example](.env.example).
 
-Keep local values in `.env`; do not overwrite an existing local environment
-file. The checked-in example contains placeholders only.
+Tesseract and English language data are installed separately from the Python packages. Set `TESSERACT_CMD` if the executable is outside the normal search paths. Label OCR, barcode evidence, the bundled catalog, nutrient rules and deterministic Q&A run locally.
 
-## Gemini product Q&A
+### Optional PP-OCRv5 detection and recognition
 
-The backend loads `.env` relative to the backend project directory when its
-environment-aware services initialize. Set the example's placeholders locally:
+The English PP-OCRv5 recognizer reads ruled-table cells. On weak nutrition scans, the PP-OCRv5 detector proposes text regions that can be read at source resolution and associated by row and printed amount header. Tesseract supplies page text, ruled-table headings and independent reads of uncertain crops. Both ONNX sessions use the CPU provider.
+
+Include `-LabelOcrModels` in Windows setup or `--label-ocr-models` in macOS setup. For an existing Windows installation, run these commands from the project root.
 
 ```powershell
-Copy-Item .env.example .env
+.runtime/label/Scripts/python.exe -m pip install -r backend/requirements-ppocr.txt
+.runtime/label/Scripts/python.exe runtime/install_label_ocr.py
+.runtime/label/Scripts/python.exe runtime/install_label_ocr.py --verify-only
 ```
 
-Set `AI_PROVIDER=gemini`, `AI_API_KEY` to your Gemini API key,
-`AI_MODEL=gemini-3.5-flash-lite`, `AI_BASE_URL=` (blank selects Google's
-official Gemini API endpoint), and `AI_REQUEST_TIMEOUT_SECONDS=12`. Explicit
-process environment variables take precedence over `.env`. Restart the backend
-after changing its environment. Do not put AI credentials in frontend
-environment variables; `backend/.env` is ignored by Git.
+On macOS, use `.runtime/label/bin/python`. The installer reuses files that already match the pinned SHA-256 checksums and verifies each download before installing it. The runtime verifies the same files before it opens an ONNX session. It reads from `.runtime/label-ppocr` and `.runtime/label-ppocr-det`, with optional overrides `LABELLENS_PPOCR_MODEL_DIR` and `LABELLENS_PPOCR_DET_MODEL_DIR`. Scans use local models after installation. Missing or unusable detection assets leave the ruled-table and Tesseract paths available. Missing recognition assets leave Tesseract available. PaddlePaddle publishes both exports under Apache 2.0. [Pinned recognizer](https://huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx/tree/3fafbc3b5dcf93dd72add9f48368be8a3a2cd33b) · [Pinned detector](https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/tree/e6f4fa85f00e168c862bc462aebca69eef9b3d3d)
 
-The `.env.example` also lists the server-side settings for persistence,
-authentication, OCR, browser origins, and API request limits. Replace every
-placeholder locally; never commit `.env` or put credentials in the example
-file. Set `DATABASE_URL` to a PostgreSQL SQLAlchemy URL for persistence and
-migrations (SQLite URLs are supported for isolated tests). Set
-`JWT_SECRET_KEY` to a securely generated secret of at least 32 bytes.
-`TESSERACT_CMD` is optional and points to the local Tesseract executable when
-it is not on `PATH`.
+The Q&A route answers locally by default. For eligible questions, `allow_external: true` enables a configured Gemini or OpenAI provider. Configure `AI_PROVIDER`, `AI_API_KEY` and an available `AI_MODEL` on the server. Provider errors fall back to a deterministic response. Personalized requests use the local path. AI Scan explicitly sends up to four packaging photos to Gemini for structured extraction. `DISABLE_GEMINI_VISION=true` disables AI Scan. [Gemini setup](../docs/LABEL-SCANNING.md#gemini-configuration)
 
-Model availability can vary by API key and Google project. Unsupported models,
-invalid credentials, quota/rate limits, malformed responses, and network
-failures fall back to deterministic Q&A. `POST /analyze/product/ask` uses a
-configured provider when available; `POST /analyze/product/question` remains
-deterministic.
+Image extraction and hosted Q&A have separate per-client rate limits. The defaults are 10 extractions and 20 questions in 60 seconds. Tune them using the rate-limit settings in [.env.example](../.env.example). The counters live in each backend process. Configure an exact `CORS_ALLOWED_ORIGINS` allowlist when accessing the backend from a separate frontend origin.
 
-## API request limits and CORS
+## API
 
-`POST /extract/label` and `POST /analyze/product/ask` have independent,
-configurable per-client limits. The defaults are 10 label extractions per 60
-seconds and 20 product questions per 60 seconds. Configure them with
-`EXTRACT_LABEL_RATE_LIMIT_REQUESTS`,
-`EXTRACT_LABEL_RATE_LIMIT_WINDOW_SECONDS`,
-`PRODUCT_ASK_RATE_LIMIT_REQUESTS`, and
-`PRODUCT_ASK_RATE_LIMIT_WINDOW_SECONDS`. A limit response uses HTTP 429 and a
-`Retry-After` header. The limiter keys requests by the client address provided
-to the ASGI application and operation; it does not log client addresses or
-credentials.
+The routes below are relative to the Label Scanning backend. Add the `/api/label` prefix at the unified gateway.
 
-These counters are process-local and held in memory. They are not shared across
-multiple workers, replicas, or restarts, so they are not a distributed abuse
-control. Use a shared gateway or distributed limiter for multi-worker or
-production deployments requiring consistent enforcement. When running behind
-a reverse proxy, configure trusted proxy handling at the server/infrastructure
-layer; the application does not trust arbitrary forwarded-IP headers.
+| Endpoint | Behavior |
+| --- | --- |
+| `GET /health` | Backend and local capabilities status |
+| `POST /extract/label` | One to four same-package images as repeated multipart `file` parts, each up to 15 MiB. Optional `role` parts follow photo order. Returns extracted fields, evidence and review requirements. |
+| `POST /analyze/product` | Analyzes the submitted values and declarations. Accepts guest `scan_preferences`, signed-in profile settings, manually reviewed fields and an optional checksum-validated `barcode`. |
+| `POST /analyze/label` and `POST /analyze/nutrition` | Existing label and basic nutrition contracts |
+| `POST /analyze/ingredients` and `GET /additives/knowledge-base` | Ingredient and additive evidence, including source scope and verification status |
+| `POST /analyze/label-compliance` | Packaging observations and fields that require verification |
+| `POST /analyze/product/question` and `POST /analyze/product/ask` | Deterministic and optionally hosted Q&A from supplied report context |
+| `POST /analyze/personalized` | Signed-in personalized analysis using the reviewed-label contract |
+| `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `GET /profile`, `PUT /profile` | Account access and saved preferences |
+| `GET /scans` and `GET /scans/{scan_id}` | Authenticated saved scan history |
 
-CORS defaults to the four local frontend origins in `.env.example`, with
-credentials enabled. Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of
-exact origins for deployment and `CORS_ALLOW_CREDENTIALS` to `true` or
-`false`. Wildcard origin `*` is rejected when credentials are enabled. Keep
-the allowlist limited to origins you control.
+Guests can change preferences and rerun product analysis from the reviewed report fields. Saved history requires authentication and a request to save. Scan images are handled in the extraction request. User profiles and saved reports use the local database. Browser access tokens live in memory and expire on the server.
 
-The extractor continues to validate the decoded image format and dimensions
-and limits uploaded files to 15 MB. OCR uses the local Tesseract executable.
-When Gemini Vision is enabled and configured, the image may also be sent to
-Google's Gemini API for candidate extraction; keep that behavior and its
-credentials server-side.
+## Health Score and daily contributions
 
-Use a key authorized for the Gemini API. Google's current key guidance rejects
-unrestricted standard keys; apply a Gemini API restriction or use an
-authorized key type.
+The experimental LabelLens Health Score models three nutrient penalties. The weights are 35 points for sugars, 35 for sodium and 30 for saturated fat. The denominators are 50 g, 2,000 mg and 22 g respectively. Each penalty is `weight × min(comparison_amount / denominator, 1)`. The score is `round(100 − sum(penalties))`, bounded to 0–100. Two usable nutrient categories are required.
 
-The label extractor uses Pillow to validate and decode JPEG, PNG, and WebP
-images, and `pytesseract` to call a **separately installed local Tesseract OCR
-executable**. Installing the Python package does not install the Tesseract
-program. On Windows, install the Tesseract OCR engine using a trusted Windows
-distribution, ensure `tesseract.exe` is on `PATH`, open a new terminal, and
-verify it with `tesseract --version`. Alternatively, set `TESSERACT_CMD` to
-the executable's full path. The service also checks the standard Windows
-installation location. An invalid configured path is reported as an actionable
-OCR service error; it does not substitute sample or mocked text.
+Version 1 used the printed amount directly, including amounts per serving. Version 2 converts a metric serving to a comparable per-100 g or per-100 ml amount and preserves the reported value and basis in each factor. A declared nonmetric serving can yield a serving-only score. A package-only declaration requires a supported comparison basis before scoring. Grams and millilitres retain separate bases.
 
-Image uploads are limited to 15 MB and 25 megapixels. OCR is local; uploaded
-images are not sent to an external OCR service. OCR word confidence is not
-reported as nutrition correctness or overall extraction certainty. Extracted
-fields are flagged for user review. Preprocessing applies EXIF orientation,
-grayscale conversion, contrast normalization, light median-filter denoising,
-and bounded resizing. Tesseract runs full-image, sparse-layout, and right-side
-passes to accommodate differing label layouts.
+For example, a 25 g serving containing 5 g total sugar, 250 mg sodium and 2 g saturated fat scored 89 under version 1. Version 2 uses 20 g total sugar, 1,000 mg sodium and 8 g saturated fat per 100 g, scoring 58. A label printing those same per-100 g amounts now yields the same score.
 
-`POST /extract/label` preserves the existing response fields, including
-`product_name`, `basis`, `serving_size_text`, `nutrients`,
-`ingredients_text`, `ingredients`, `review_required_fields`, and `ocr_text`.
-The response also includes source-preserving field objects for product name,
-basis, serving size, nutrients, ingredients, allergen and may-contain
-declarations, and the FSSAI license number. Each field includes `value`,
-`unit`, `source_text`, `confidence`, and `needs_review`; confidence remains
-`null` because the parser does not use a calibrated OCR confidence score.
-Missing or ambiguous values remain unresolved for manual review. Sodium and
-salt, and total and added sugars, are extracted separately without conversion.
+A partial score interval covers the possible penalties for missing categories. A valid total sugar reading provides the sugar penalty. When only added sugar is available, it sets the minimum sugar penalty and the interval accounts for the unknown total. A printed zero is usable evidence. A sodium reading takes precedence over the sodium equivalent of declared salt. The conversion is 400 mg sodium per 1 g salt.
 
-## Database persistence
+Daily contribution is a separate calculation. When the label states a matching metric serving size, the report uses that quantity and retains the printed density beside it. Otherwise the contribution is explicitly scoped to the available basis. FSSAI adult labeling references are 50 g added sugar, 2,000 mg sodium and 22 g saturated fat per day. The 50 g comparator for total sugar and contribution bands below 15%, 15–30%, and above 30% are LabelLens conventions. The Health Score is an experimental nutritional assessment. [FSSAI Labelling and Display Regulations, §5(3)(b)](https://stg-old.fssai.gov.in/upload/uploadfiles/files/Comp_Labelling%20Display_Version%20VIII_09_09_2025.pdf#page=10)
 
-The persistence layer uses SQLAlchemy 2.x, PostgreSQL, Psycopg 3, and Alembic.
-Set the `DATABASE_URL` environment variable to a PostgreSQL SQLAlchemy URL
-before running migrations or using the database session dependency. The
-configuration also accepts SQLite URLs for isolated tests. Credentials belong
-in the local environment, not source control; no connection URL or credential
-is hardcoded.
+LabelLens retains the version 2 calculation for existing and new reports. A broader profiling model such as Nutri-Score uses additional components such as fruit and vegetable content, fibre and protein, along with category-specific rules. Many scanned panels omit those inputs. The LabelLens comparison describes three nutrient readings and reports uncertainty when the readings are incomplete. [Santé publique France Nutri-Score methodology](https://www.santepubliquefrance.fr/en/Nutri-Score)
 
-From the `backend` directory, install dependencies and apply the schema:
+## Ingredient, allergen and catalog evidence
+
+The December 2026 clean seed contains 40 ingredient records, 104 ingredient aliases, 14 allergen groups and 146 allergen aliases. The persisted ingredient records include 13 verified, two provisional, six review-required and 19 unverified entries. The additive scanner has 39 entries. Codex records identify additive names and functions with dated sources. Regulatory use depends on food category, jurisdiction and applicable conditions. Ingredient matches and cross-contact warnings retain their source wording. Generic terms such as “nuts” can require verification. [Codex GSFA](https://codex.fao.org/codex-texts/codex-online-databases/gsfa) · [FDA food allergen labeling](https://www.fda.gov/consumers/consumer-updates/have-food-allergies-read-label)
+
+The clean catalog has 132 products across 17 categories, including 25 India-associated records. Two products have barcode-specific source links. Nutrition is available for all 132, including comparable sugar, sodium or salt, and saturated fat for 128. Eleven products have explicit declared-allergen or precautionary evidence. The catalog stores public label facts with source details. The FoodData Central snapshot retains CC0 provenance. [USDA data policy](https://fdc.nal.usda.gov/data-documentation.html) · [All-Bran Flakes SmartLabel](https://smartlabel.kelloggs.com/en_CA/Product/Index/00064100219038) · [Parle-G family pack GTIN](https://order.asiaexpressfood.nl/en/6630-1-parle-g-koekjes-familiepak)
+
+Alternative ranking compares shared nutrients within a category on compatible mass or volume bases. Product style, dietary restrictions and selected goals affect ranking, and known conflicts exclude candidates. A result shows improvements, trade-offs, missing values and evidence from the stored record. Check the current packaging when ingredients or allergen warnings are incomplete.
+
+### Community product catalog
+
+Startup seeds `app/data/open_food_facts_community.jsonl` idempotently after the reference catalog. The bundled snapshot contains 127 India-tagged Open Food Facts records fetched from the official staging category-search API; records remain marked `community`, have no manufacturer verification date, and expose their source URL, market, category, completeness and source metadata to recommendation results. Empty allergen fields remain unknown. Product images are not bundled or displayed. See the snapshot-specific [attribution and license terms](app/data/OPEN-FOOD-FACTS-ATTRIBUTION.md).
+
+To refresh a bounded, reviewable snapshot, use `scripts/sync_open_food_facts.py` with a contactable User-Agent. It filters for a valid GTIN, India market tag, at least 70% community completeness, four distinct nutrients and plausible amounts. Search calls are spaced to the documented Open Food Facts limit. Category results from staging remain staging data. The apply path requires an explicit database URL; use a disposable verification database for imports and never point it at normal state during review.
 
 ```powershell
-python -m pip install -r requirements.txt
-$env:DATABASE_URL = "<your PostgreSQL SQLAlchemy URL>"
-python -m alembic upgrade head
+./.runtime/label/Scripts/python.exe backend/scripts/sync_open_food_facts.py `
+  --api-base https://world.openfoodfacts.net --staging-auth `
+  --category yogurt --category paneer --category juice `
+  --output .work/off-review.jsonl `
+  --user-agent "LabelLens/1.0 (catalog-contact@example.org)"
 ```
 
-Use `python -m alembic downgrade -1` to reverse the latest migration, and
-`python -m alembic revision --autogenerate -m "describe schema change"` to
-create a migration after changing models. Review generated migrations before applying them. The migration history creates
-the user/profile/health, product/ingredient/nutrient, scan/extracted-label,
-and analysis-report tables.
+Official documentation and terms: [Open Food Facts API](https://openfoodfacts.github.io/openfoodfacts-server/api/) and [license guidance](https://openfoodfacts.github.io/openfoodfacts-server/api/tutorials/license-be-on-the-legal-side/).
 
-SQLAlchemy models are in `app.models`, connection and session configuration in
-`app.database`, Pydantic persistence schemas in `app.schemas`, and user/scan
-queries in `app.repositories`. `get_db` provides a request-scoped session
-dependency; repositories flush changes but leave transaction commit/rollback
-to their caller. Authentication, profile operations, authenticated catalog
-lookup, product alternatives, and saved scan history use the database when
-configured. Label extraction itself remains stateless; reviewed product
-analysis is saved only when requested by an authenticated user.
+Personalized vegetarian findings follow the Indian packaged-food declaration convention, which treats egg ingredients as non-vegetarian. Vegan checks also look for dairy, honey and other named animal-derived ingredients. Both rules report the matched ingredient or explicit declaration. [FSSAI Labelling and Display Regulations, §5(4)](https://stg-old.fssai.gov.in/upload/uploadfiles/files/Comp_Labelling%20Display_Version%20VIII_09_09_2025.pdf#page=13)
 
-## Authentication and health profiles
+IBS and gout remain recorded preferences with an unavailable condition assessment. Kidney-related reports can surface sodium evidence and indicate missing kidney-specific evidence, including potassium and phosphorus. The findings describe label evidence and its gaps.
 
-Authentication uses Argon2 password hashes and signed HS256 JWT access tokens.
-Set `JWT_SECRET_KEY` to a securely generated value of at least 32 bytes; there
-is no default secret. `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` is optional and
-defaults to `30`. Account registration and login, plus profile reads and
-updates, use the existing persistence database. Keep both database and token
-configuration in the local environment, not source control.
+## Persistence and verification
 
-For a PowerShell development session, from the `backend` directory:
+SQLAlchemy models in `app/models` represent accounts, preferences, products, nutrients by basis, ingredient evidence, scans and analysis reports. Pydantic validates API inputs. Repositories use request-scoped sessions. Alembic defines the schema history. Catalog seeds are idempotent and preserve existing independently imported records when source identities conflict. Barcode-specific source URLs are optional and independent of a record's general verification date. Equivalent GTINs with different zero padding are checked during imports. [Test and benchmark isolation](../docs/LABEL-SCANNING.md#isolated-verification)
+
+From the repository root on Windows, use the project environment to run backend checks.
 
 ```powershell
-$env:DATABASE_URL = "<your PostgreSQL SQLAlchemy URL>"
-$env:JWT_SECRET_KEY = python -c "import secrets; print(secrets.token_urlsafe(48))"
-$env:JWT_ACCESS_TOKEN_EXPIRE_MINUTES = "30"
-python -m alembic upgrade head
-python -m uvicorn main:app --reload
+.runtime/label/Scripts/python.exe -m pytest -q backend/tests
+.runtime/label/Scripts/ruff.exe check backend
 ```
-
-The secret-generation command sets a fresh development secret each time it is
-run; use a stable secret-management mechanism for deployments so existing
-tokens remain verifiable. No schema migration was needed for authentication:
-registration creates the existing `HealthProfile` row, while profile updates
-use the existing health-condition, allergen, and association models.
-
-Authentication endpoints are `POST /auth/register`, `POST /auth/login`, and
-`GET /auth/me`. `GET /profile` and `PUT /profile` require a Bearer access token
-and only read or modify the authenticated user's profile. Supported health
-conditions and standard allergens are validated against the API schema;
-additional allergen names are stored as user-specific custom selections.
-`POST /analyze/product` uses the authenticated user's supported profile rules
-for suitability and alternatives; general nutrition scoring and ingredient
-matching remain separate from personal suitability.
-
-The browser keeps JWTs in memory rather than persistent browser storage. A
-reload requires signing in again. Client logout clears local state, but an
-already issued stateless JWT remains valid until its configured expiry.
-
-## Personalized label analysis
-
-`POST /analyze/personalized` requires a Bearer access token and accepts either
-the flattened reviewed-label fields used by `POST /analyze/label`, or the
-source-preserving JSON returned by `POST /extract/label`. It returns
-`general_analysis` and `personal_suitability` separately. The former uses the
-same nutrient assessment, health-score, and ingredient-analysis functions as
-the anonymous `/analyze/label` endpoint. The general score is not combined
-with profile matches.
-
-Allergen matching uses explicit phrase boundaries against ingredient entries,
-the existing exact-alias ingredient analysis, declared allergens, and
-may-contain declarations. Ingredient and declared-allergen matches are
-distinguished from precautionary may-contain warnings. Custom allergens use
-literal phrase matching only; there is no fuzzy matching. A missing or
-unreadable ingredient/declaration field is returned as missing information,
-not as evidence of absence or safety.
-
-Condition rules are implemented in `app/services/personalized_analysis.py`.
-Diabetes checks total and added sugar separately; hypertension checks sodium;
-heart disease checks sodium and saturated fat; kidney disease checks sodium.
-The celiac rule looks for explicit gluten-related ingredient/declaration
-matches, while the PKU rule looks for explicit aspartame or phenylalanine
-text. There are deliberately no condition-specific findings for IBS or gout
-until supported rules and evidence are available. Kidney-specific nutrients
-not extracted by the current pipeline are identified as missing information.
-Rules report label evidence and are not diagnosis, treatment, product safety
-determinations, or medical advice.
-
-For nutrient findings, the service reuses the configured comparisons in
-`app/services/nutrition.py`: 50 g sugars, 2,000 mg sodium, and 22 g saturated
-fat project daily references, with a warning signal beginning at the existing
-15% lower-contribution boundary. The source values and contribution bands are
-project configuration, not condition-specific or universal medical
-thresholds. Update those centralized references/bands and the mappings in
-`personalized_analysis.py` to change this behavior; the existing general
-scoring formula remains unchanged.
-
-Run the backend tests, including the isolated SQLite authentication/profile
-coverage, with:
-
-```powershell
-python -m pytest -q
-```
-
-## Ingredient knowledge base
-
-The normalized ingredient catalog is modeled in `app.models.catalog` and loaded
-by `IngredientKnowledgeRepository`. It stores canonical ingredients, exact
-aliases, INS/E-number identifiers, categories, multiple functions, allergen
-associations, evidence records, and regulatory references. The detector in
-`app.services.ingredient_analysis` performs exact normalized matching; unknown
-text remains unknown rather than receiving inferred ingredient properties.
-
-Ingredient, allergen-alias, and ingredient/allergen association records now
-carry `VERIFIED`, `PROVISIONAL`, `UNVERIFIED`, or `REVIEW_REQUIRED` status.
-Evidence and regulatory references also carry verification flags and review
-dates. The detector only surfaces health evidence whose evidence record is
-independently marked verified; unknown or unverified records are not presented
-as evidence of safety or harm.
-
-The audit in `docs/ingredient-knowledge-audit.md` records all current catalog
-and legacy warning entries and the source review performed on 2026-11-15.
-Only narrowly scoped peanut-allergy and aspartame assessment statements and
-the U.S.-specific BVO regulatory fact were verified during that review.
-FSSAI's regulation page returned only a JavaScript shell, the expected
-additives compendium URL returned 404, Codex GSFA returned HTTP 403, and
-EFSA/eCFR sources were blocked or redirected to access challenges. Accordingly,
-no Indian/Codex usage limits or new Indian-market ingredient records were
-asserted. Unsupported legacy warning text and recommendations are withdrawn
-from API/UI output and marked `REVIEW_REQUIRED`; no exposure or product-risk
-conclusion is inferred from an ingredient name.
-
-Apply the current schema and re-run the idempotent seed from the `backend`
-directory:
-
-```powershell
-python -m alembic upgrade head
-python -m app.scripts.seed_ingredient_knowledge
-```
-
-After applying migrations, seed or re-run the curated catalog from the backend
-directory with:
-
-```powershell
-python -m app.scripts.seed_ingredient_knowledge
-```
-
-The seed operation is idempotent and updates catalog-owned verification
-metadata without replacing user data. `POST /analyze/ingredients` retains its
-response keys but replaces the unsupported high/moderate/safe judgments with
-verification state, a review-required count, and neutral summaries. When
-`DATABASE_URL` is configured, `/analyze/ingredients`, `/analyze/label`, and
-`/extract/label` use the persisted catalog; without it, they use the bundled
-curated records. Authenticated personalized analysis loads the persisted
-catalog and reuses the same matcher.
-
-### Main endpoints
-- `GET /health`
-- `GET /additives/knowledge-base`
-- `POST /analyze/ingredients`
-- `POST /analyze/nutrition` and `POST /analyze/label`
-- `POST /extract/label`
-- `POST /analyze/product` and `POST /analyze/label-compliance`
-- `POST /analyze/personalized`
-- `POST /analyze/product/ask`
-- `GET /scans`, `GET /scans/{scan_id}`
-
-Saved-scan Product Comparison and its `/scans/compare` endpoint are not part of
-the active application scope. Stored-product healthier alternatives remain
-available as part of product analysis when suitable stored data exists.
-
-## Label analysis
-
-`POST /analyze/label` accepts reviewed nutrient values, their units, the
-measurement basis, serving-size text, and the ingredient-list text. The
-response contains `health_score`, `excess_nutrients` assessments, and
-`ingredient_analysis`.
-The existing `POST /analyze/nutrition` endpoint remains available with its
-original response shape.
-
-Nutrient contribution bands are configurable in
-`app/services/nutrition.py`. The prototype references are 50 g for sugars,
-2,000 mg for sodium, and 22 g for saturated fat; values below 15% of a
-reference are shown as `Lower contribution`, 15% through 30% as `Moderate`,
-and above 30% as `High`. These are Label Lens project references, not
-official medical, regulatory, or universal healthy-food thresholds. Total
-sugar and added sugar are assessed separately against the sugar reference.
-Sodium is not inferred from salt. Assessments retain the label's reported
-value and basis. A per-serving metric mass/volume may also include a
-calculated equivalent per 100 g or per 100 ml; this is only shown for known,
-convertible metric serving sizes and is never substituted for the label
-value or used to change its status. Per-serving assessments need an
-unambiguous serving size, while missing values, units, or basis are marked
-`Unable to assess` rather than treated as zero.
-
-### Experimental Label Lens Health Score
-
-The score is calculated in Python from the same validated label values and
-one shared basis. It is available only when at least two of these three
-categories can be assessed: sugars, sodium, and saturated fat. Total sugar
-is used for the sugars category when it has a valid value and unit; added
-sugar is the fallback when total sugar is unavailable or invalid. They are
-never both penalized. Sodium and saturated fat are assessed independently.
-Per-serving inputs require a positive, unambiguous serving size. Per-100-g
-and per-100-ml amounts are used as reported; the score does not combine or
-convert bases.
-
-The configurable category weights are 35 points for sugars, 35 for sodium,
-and 30 for saturated fat (100 total). For each assessed category, the
-penalty is `min(weight, weight * reported_amount / project_daily_reference)`,
-using the existing references of 50 g sugars, 2,000 mg sodium, and 22 g
-saturated fat. The score is `max(0, round(100 - sum(category_penalties)))`.
-Each category penalty is capped at its weight. Missing or invalid categories
-are omitted, not treated as zero intake or favorable data; the response
-reports the count assessed and returns `Score unavailable` if fewer than
-two categories are valid. Explanations include the values, references and
-penalties that contributed. Ingredient/additive matches have no effect on
-the score.
-
-This deterministic weighted prototype is not a validated measure of
-overall health, an official health grade, or a medical assessment. Its
-daily-reference comparisons do not account for an individual's needs,
-product consumption amount, or other aspects of diet.
-
-The small curated ingredient knowledge base is maintained in
-`app/services/ingredient_analysis.py`. It uses exact normalized names and
-listed aliases only, expands comma/semicolon-separated nested ingredient
-groups, and sends unknown text for review rather than fuzzy matching. The
-curated entries include the snack ingredients and INS identifiers covered by
-the tests; E-number aliases are used only where explicitly listed. Existing
-verified references link to U.S. FDA or Electronic Code of Federal
-Regulations sources. New entries without a verified source URL do not claim
-an evidence citation; their function descriptions are informational, and
-their concern category says no specific concern was identified in this
-knowledge base, not that the ingredient is proven safe. Ingredient function
-is shown separately from any concern. A cited regulation documents
-regulatory food-use status, not scientific proof of harm or universal safety;
-allergen references describe hazards in the relevant allergic population.
-The knowledge base does not determine ingredient quantity, total exposure,
-individual risk, or whether a product is safe. The OCR parser accepts an
-explicit `Per Serve`/`Per serving` statement as serving basis, but does not
-infer basis from serving size alone; the user must confirm extracted fields.

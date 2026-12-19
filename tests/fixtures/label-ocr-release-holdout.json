@@ -1,0 +1,719 @@
+[
+  {
+    "off_code": "0008077102146",
+    "image": "hello-panda-nutrition.jpg",
+    "additional_images": [
+      "hello-panda-front.jpg"
+    ],
+    "product": "Hello Panda Biscuits with Milk Cream",
+    "brand": "Meiji",
+    "market": "Product of Singapore, US-style Nutrition Facts label",
+    "category": "biscuits",
+    "quality": "clear; light reflection on part of ingredients",
+    "basis": "per_serving",
+    "serving_size_text": "4 cookies (15g)",
+    "serving_metric": [
+      15,
+      "g"
+    ],
+    "nutrients": {
+      "energy_kcal": [
+        80,
+        "kcal"
+      ],
+      "total_fat_g": [
+        4,
+        "g"
+      ],
+      "saturated_fat_g": [
+        2,
+        "g"
+      ],
+      "trans_fat_g": [
+        0,
+        "g"
+      ],
+      "cholesterol_mg": [
+        5,
+        "mg"
+      ],
+      "sodium_mg": [
+        55,
+        "mg"
+      ],
+      "carbohydrates_g": [
+        10,
+        "g"
+      ],
+      "sugar_g": [
+        5,
+        "g"
+      ],
+      "protein_g": [
+        1,
+        "g"
+      ]
+    },
+    "qualified_nutrients": {
+      "fiber_g": {
+        "qualifier": "less_than",
+        "limit": 1,
+        "unit": "g"
+      }
+    },
+    "ingredients": [
+      "wheat flour",
+      "vegetable shortening (partially hydrogenated palm & canola oils)",
+      "sugar",
+      "malt syrup",
+      "lactose",
+      "whole milk powder",
+      "skim milk powder",
+      "emulsifier (soya-lecithin)",
+      "seasoning (natural)",
+      "leavening (ammonium bicarbonate & sodium bicarbonate)",
+      "salt",
+      "sugar flavor",
+      "milk flavor"
+    ],
+    "allergens": [
+      "dairy",
+      "wheat",
+      "gluten",
+      "soy"
+    ],
+    "note": "Printed amounts for a 15 g serving. Calories from fat are a separate label entry. Fibre is a lower-than-1 g reading and has no exact point value. The package identifies milk, wheat and soya; the source of malt syrup is unspecified.",
+    "source": "https://images.openfoodfacts.org/images/products/000/807/710/2146/nutrition_en.7.full.jpg",
+    "sha256": "49004c6733a0cc00ad6f92e8b711a4e01e2333e5aa6dcb359b7e61b3ff7fd3be",
+    "photo_metadata": {
+      "hello-panda-nutrition.jpg": {
+        "role": "nutrition",
+        "width": 955,
+        "height": 2856,
+        "exif_orientation": 1,
+        "attribution": "Open Food Facts contributors; see product image history"
+      },
+      "hello-panda-front.jpg": {
+        "role": "front",
+        "width": 1354,
+        "height": 2767,
+        "exif_orientation": 1,
+        "attribution": "Open Food Facts contributors; see product image history"
+      }
+    },
+    "source_record": "https://world.openfoodfacts.org/product/0008077102146",
+    "source_license": "CC BY-SA 3.0 as published by Open Food Facts",
+    "source_license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "additional_sources": {
+      "hello-panda-front.jpg": "https://images.openfoodfacts.org/images/products/000/807/710/2146/front_en.6.full.jpg"
+    },
+    "additional_sha256": {
+      "hello-panda-front.jpg": "28a2aaf763e63b8e8062dcb1bb411691596a18c80f20231790067a3d54fb9fe5"
+    }
+  },
+  {
+    "off_code": "8904063254979",
+    "image": "haldiram-unknown-nutrition.jpg",
+    "additional_images": [
+      "haldiram-unknown-front.jpg",
+      "haldiram-unknown-ingredients.jpg"
+    ],
+    "product": "Nut Cracker",
+    "brand": "Haldiram's",
+    "market": "India",
+    "category": "savory snacks",
+    "quality": "clear; curved wrapper with mild glare",
+    "basis": "per_100g",
+    "serving_size_text": "20g",
+    "serving_metric": [
+      20,
+      "g"
+    ],
+    "nutrients": {
+      "energy_kcal": [
+        634,
+        "kcal"
+      ],
+      "protein_g": [
+        20,
+        "g"
+      ],
+      "carbohydrates_g": [
+        26,
+        "g"
+      ],
+      "sugar_g": [
+        0.3,
+        "g"
+      ],
+      "added_sugar_g": [
+        0,
+        "g"
+      ],
+      "total_fat_g": [
+        50,
+        "g"
+      ],
+      "saturated_fat_g": [
+        22.5,
+        "g"
+      ],
+      "sodium_mg": [
+        1500,
+        "mg"
+      ]
+    },
+    "qualified_nutrients": {
+      "trans_fat_g": {
+        "qualifier": "less_than",
+        "limit": 0.1,
+        "unit": "g"
+      },
+      "cholesterol_mg": {
+        "qualifier": "less_than",
+        "limit": 1,
+        "unit": "mg"
+      }
+    },
+    "ingredients": [
+      "peanuts (69%)",
+      "gram pulse flour (18%)",
+      "corn starch",
+      "edible vegetable oil (palmolein, cotton seed, rice bran)",
+      "spices & condiments (red chilli powder, black pepper powder, ginger powder, clove powder, cumin powder, big cardamom powder, cinnamon powder, mace powder, nutmeg powder, asafoetida powder, spices extract)",
+      "iodised salt",
+      "black salt",
+      "acidity regulator (INS 330)",
+      "natural & nature identical flavouring substances"
+    ],
+    "allergens": [
+      "peanuts"
+    ],
+    "note": "The right-hand column is percent RDA per serving. Trans fat and cholesterol have explicit limits of quantification, withheld from exact point targets. Peanuts are listed first. The printed list uses an asterisk instead of a separating comma before spices and a conjunction before the last ingredient.",
+    "source": "https://images.openfoodfacts.org/images/products/890/406/325/4979/nutrition_en.7.full.jpg",
+    "sha256": "0e89c27c5d2819530c6e32654a19317cff47cbf68104d3aa58ffd109b6f4c54d",
+    "photo_metadata": {
+      "haldiram-unknown-nutrition.jpg": {
+        "role": "nutrition",
+        "width": 2187,
+        "height": 2588,
+        "exif_orientation": 1,
+        "attribution": "smoothie-app"
+      },
+      "haldiram-unknown-front.jpg": {
+        "role": "front",
+        "width": 3060,
+        "height": 4080,
+        "exif_orientation": 1,
+        "attribution": "smoothie-app"
+      },
+      "haldiram-unknown-ingredients.jpg": {
+        "role": "ingredients",
+        "width": 1931,
+        "height": 2148,
+        "exif_orientation": 1,
+        "attribution": "smoothie-app"
+      }
+    },
+    "source_record": "https://world.openfoodfacts.org/product/8904063254979",
+    "source_license": "CC BY-SA 3.0 as published by Open Food Facts",
+    "source_license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "additional_sources": {
+      "haldiram-unknown-front.jpg": "https://images.openfoodfacts.org/images/products/890/406/325/4979/front_en.3.full.jpg",
+      "haldiram-unknown-ingredients.jpg": "https://images.openfoodfacts.org/images/products/890/406/325/4979/ingredients_en.5.full.jpg"
+    },
+    "additional_sha256": {
+      "haldiram-unknown-front.jpg": "28385bcd86ef9781349f3d9edc3d56212548b30c0d164a7503dd79838f5fa3a7",
+      "haldiram-unknown-ingredients.jpg": "5265e804f037f7f9be07c8d364ba59b1c8d574607fcfd9b7f0e5b7d0da785cbe"
+    }
+  },
+  {
+    "off_code": "8904063200136",
+    "image": "haldiram-moong-nutrition.jpg",
+    "additional_images": [
+      "haldiram-moong-raw6.jpg"
+    ],
+    "product": "Moong Dal",
+    "brand": "Haldiram's",
+    "market": "India, product of India, marked not for export",
+    "category": "savory snacks",
+    "quality": "angled plastic bag, significant glare at panel top; values individually readable",
+    "basis": "per_100g",
+    "serving_size_text": "20g",
+    "serving_metric": [
+      20,
+      "g"
+    ],
+    "nutrients": {
+      "energy_kcal": [
+        457.7,
+        "kcal"
+      ],
+      "protein_g": [
+        22.2,
+        "g"
+      ],
+      "carbohydrates_g": [
+        53.3,
+        "g"
+      ],
+      "sugar_g": [
+        2.3,
+        "g"
+      ],
+      "added_sugar_g": [
+        0,
+        "g"
+      ],
+      "fiber_g": [
+        12.3,
+        "g"
+      ],
+      "total_fat_g": [
+        17.3,
+        "g"
+      ],
+      "saturated_fat_g": [
+        6.1,
+        "g"
+      ],
+      "sodium_mg": [
+        571.3,
+        "mg"
+      ]
+    },
+    "qualified_nutrients": {
+      "trans_fat_g": {
+        "qualifier": "less_than",
+        "limit": 0.1,
+        "unit": "g"
+      }
+    },
+    "ingredients": [
+      "split green gram (74%)",
+      "edible vegetable oil (cotton seed, corn, palmolein, ground nut and rice bran)",
+      "iodised salt"
+    ],
+    "allergens": [
+      "peanuts"
+    ],
+    "barcode": "8904063200136",
+    "barcode_image": "haldiram-moong-raw6.jpg",
+    "expected_barcode_lookup": false,
+    "note": "The two photos show the same domestic formulation, with values and ingredients readable in the close-up and the full EAN-13 visually legible in the contextual shot. The selected front and separate ingredients slot at Open Food Facts were omitted because the other upload's ingredient list does not agree.",
+    "source": "https://images.openfoodfacts.org/images/products/890/406/320/0136/nutrition_en.29.full.jpg",
+    "sha256": "ac124066bbbff58e64950e891e652458633c332ffa836b8bbbff76e60ccd550e",
+    "photo_metadata": {
+      "haldiram-moong-nutrition.jpg": {
+        "role": "nutrition",
+        "width": 2534,
+        "height": 3591,
+        "exif_orientation": 1,
+        "attribution": "saswatasarkar13"
+      },
+      "haldiram-moong-raw6.jpg": {
+        "role": "contextual package back",
+        "width": 3024,
+        "height": 4032,
+        "exif_orientation": 1,
+        "attribution": "saswatasarkar13"
+      }
+    },
+    "source_record": "https://world.openfoodfacts.org/product/8904063200136",
+    "source_license": "CC BY-SA 3.0 as published by Open Food Facts",
+    "source_license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "additional_sources": {
+      "haldiram-moong-raw6.jpg": "https://images.openfoodfacts.org/images/products/890/406/320/0136/6.jpg"
+    },
+    "additional_sha256": {
+      "haldiram-moong-raw6.jpg": "0af93b1f0f6ab89a5426d952f63fccb8f4eaf91b3fdb9ebbc9e92701b97c6be2"
+    }
+  },
+  {
+    "off_code": "8904004400762",
+    "image": "haldiram-aloo-150g-raw5.jpg",
+    "additional_images": [
+      "haldiram-aloo-150g-front.jpg"
+    ],
+    "product": "Aloo Bhujia",
+    "brand": "Haldiram's",
+    "market": "Product of India; export destination unspecified on included panels",
+    "category": "savory snacks",
+    "quality": "moderate curved wrapper, angled row lines; focused text",
+    "basis": "per_100g",
+    "nutrients": {
+      "energy_kcal": [
+        562,
+        "kcal"
+      ],
+      "carbohydrates_g": [
+        46.1,
+        "g"
+      ],
+      "sugar_g": [
+        0.25,
+        "g"
+      ],
+      "total_fat_g": [
+        38.12,
+        "g"
+      ],
+      "saturated_fat_g": [
+        16.5,
+        "g"
+      ],
+      "trans_fat_g": [
+        0,
+        "g"
+      ],
+      "protein_g": [
+        8.68,
+        "g"
+      ],
+      "fiber_g": [
+        0.83,
+        "g"
+      ],
+      "sodium_mg": [
+        615,
+        "mg"
+      ],
+      "cholesterol_mg": [
+        0,
+        "mg"
+      ]
+    },
+    "ingredients": [
+      "potato",
+      "refined palmolein oil",
+      "bengal gram flour (besan)",
+      "potato flakes",
+      "potato starch",
+      "tapioca starch",
+      "tapary beans (moth dal) flour",
+      "iodised salt",
+      "red chilli powder",
+      "black salt",
+      "acidity regulator (INS 330)",
+      "black pepper",
+      "clove",
+      "cardamom",
+      "dried ginger powder",
+      "dried garlic powder",
+      "refined sugar",
+      "cumin powder",
+      "bay leaves",
+      "nutmeg",
+      "cinnamon and mint leaves"
+    ],
+    "allergens": [
+      "peanuts",
+      "tree nuts",
+      "sesame",
+      "dairy",
+      "soy",
+      "mustard",
+      "gluten"
+    ],
+    "note": "Ingredients, precautionary allergen statement and nutrient values are visible on the same photograph. The label explicitly states gluten without identifying a source cereal, so wheat is not separately annotated. The label text following the total fat row includes other fatty acids outside the benchmark field inventory.",
+    "source": "https://images.openfoodfacts.org/images/products/890/400/440/0762/5.jpg",
+    "sha256": "8b2e104c7bf013a707202c2f2f56bd4fb6ab688119329f3e7dab141c43c1f69e",
+    "photo_metadata": {
+      "haldiram-aloo-150g-raw5.jpg": {
+        "role": "contextual package back",
+        "width": 640,
+        "height": 1200,
+        "exif_orientation": 1,
+        "attribution": "kiliweb"
+      },
+      "haldiram-aloo-150g-front.jpg": {
+        "role": "front",
+        "width": 791,
+        "height": 1200,
+        "exif_orientation": 1,
+        "attribution": "kiliweb"
+      }
+    },
+    "source_record": "https://world.openfoodfacts.org/product/8904004400762",
+    "source_license": "CC BY-SA 3.0 as published by Open Food Facts",
+    "source_license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "additional_sources": {
+      "haldiram-aloo-150g-front.jpg": "https://images.openfoodfacts.org/images/products/890/400/440/0762/front_en.16.full.jpg"
+    },
+    "additional_sha256": {
+      "haldiram-aloo-150g-front.jpg": "a1b67f054bc23a2f5b58ff3f6a97ae8f50280d0629a15d92c80fbd93dbbcf6b5"
+    }
+  },
+  {
+    "off_code": "8904063202505",
+    "image": "haldiram-soan-nutrition.jpg",
+    "additional_images": [
+      "haldiram-soan-front.jpg"
+    ],
+    "product": "Soan Papdi",
+    "brand": "Haldiram's",
+    "market": "Indian product for export; photographed pack has an EU importer label",
+    "category": "sweets",
+    "quality": "lower-resolution, slightly blurred, strong perspective and multilingual heading fragments",
+    "basis": "per_100g",
+    "nutrients": {
+      "energy_kj": [
+        2299,
+        "kJ"
+      ],
+      "energy_kcal": [
+        550,
+        "kcal"
+      ],
+      "total_fat_g": [
+        30,
+        "g"
+      ],
+      "saturated_fat_g": [
+        17,
+        "g"
+      ],
+      "carbohydrates_g": [
+        60,
+        "g"
+      ],
+      "sugar_g": [
+        50,
+        "g"
+      ],
+      "protein_g": [
+        10,
+        "g"
+      ],
+      "salt_g": [
+        0,
+        "g"
+      ]
+    },
+    "note": "The front identifies a flaky sweet with almonds and pistachios and the nutrition photo cuts off the ingredients. The incomplete allergen coverage and ingredient list are not scored. The sweets category is visible as product language even if a classifier has no matching category.",
+    "source": "https://images.openfoodfacts.org/images/products/890/406/320/2505/nutrition_en.8.full.jpg",
+    "sha256": "fe6d9e116e240a5433b5fb07def7f03625c98aeda00ca89b88ac91c0624286d5",
+    "photo_metadata": {
+      "haldiram-soan-nutrition.jpg": {
+        "role": "nutrition",
+        "width": 449,
+        "height": 675,
+        "exif_orientation": 1,
+        "attribution": "kiliweb"
+      },
+      "haldiram-soan-front.jpg": {
+        "role": "front",
+        "width": 990,
+        "height": 731,
+        "exif_orientation": 1,
+        "attribution": "kiliweb"
+      }
+    },
+    "source_record": "https://world.openfoodfacts.org/product/8904063202505",
+    "source_license": "CC BY-SA 3.0 as published by Open Food Facts",
+    "source_license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "additional_sources": {
+      "haldiram-soan-front.jpg": "https://images.openfoodfacts.org/images/products/890/406/320/2505/front_en.6.full.jpg"
+    },
+    "additional_sha256": {
+      "haldiram-soan-front.jpg": "9bb960df349ecc8bf387522f188469c47d63dc5ed7e5878cfbbd14529a088412"
+    }
+  },
+  {
+    "off_code": "8901063162549",
+    "image": "britannia-mariegold-nutrition.jpg",
+    "additional_images": [
+      "britannia-mariegold-front.jpg",
+      "britannia-mariegold-ingredients.jpg"
+    ],
+    "product": "Marie Gold Biscuits",
+    "brand": "Britannia",
+    "market": "India, domestic INR 5 package",
+    "category": "biscuits",
+    "quality": "low-contrast dense inline label and light glare; measured amounts readable",
+    "basis": "per_100g",
+    "serving_size_text": "Approx. 15g (approx. 4 Biscuits)",
+    "serving_metric": [
+      15,
+      "g"
+    ],
+    "nutrients": {
+      "energy_kcal": [
+        445,
+        "kcal"
+      ],
+      "protein_g": [
+        7.9,
+        "g"
+      ],
+      "carbohydrates_g": [
+        79.5,
+        "g"
+      ],
+      "sugar_g": [
+        21.2,
+        "g"
+      ],
+      "added_sugar_g": [
+        20.8,
+        "g"
+      ],
+      "total_fat_g": [
+        10.6,
+        "g"
+      ],
+      "saturated_fat_g": [
+        5.1,
+        "g"
+      ],
+      "trans_fat_g": [
+        0,
+        "g"
+      ],
+      "cholesterol_mg": [
+        0,
+        "mg"
+      ],
+      "sodium_mg": [
+        316,
+        "mg"
+      ]
+    },
+    "allergens": [
+      "dairy",
+      "wheat",
+      "gluten",
+      "sulphites"
+    ],
+    "note": "Bracketed per-serve percent RDA entries are excluded. Printed amounts are per 100 g. Glare obscures several parts of the ingredient list so it is not scored. Declaration says wheat, milk and sulphite. The catalog may contain a separate Marie Gold listing; this photo/formulation was never in earlier OCR sets.",
+    "source": "https://images.openfoodfacts.org/images/products/890/106/316/2549/nutrition_en.12.full.jpg",
+    "sha256": "152c82cb82611929285983ab4b95b35c9b12e44ab865513bbb0f6c213393b66c",
+    "photo_metadata": {
+      "britannia-mariegold-nutrition.jpg": {
+        "role": "nutrition",
+        "width": 2237,
+        "height": 1203,
+        "exif_orientation": 1,
+        "attribution": "aaruswartz"
+      },
+      "britannia-mariegold-front.jpg": {
+        "role": "front",
+        "width": 1758,
+        "height": 3264,
+        "exif_orientation": 1,
+        "attribution": "foodless"
+      },
+      "britannia-mariegold-ingredients.jpg": {
+        "role": "ingredients",
+        "width": 3358,
+        "height": 537,
+        "exif_orientation": 1,
+        "attribution": "aaruswartz"
+      }
+    },
+    "source_record": "https://world.openfoodfacts.org/product/8901063162549",
+    "source_license": "CC BY-SA 3.0 as published by Open Food Facts",
+    "source_license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "additional_sources": {
+      "britannia-mariegold-front.jpg": "https://images.openfoodfacts.org/images/products/890/106/316/2549/front_en.3.full.jpg",
+      "britannia-mariegold-ingredients.jpg": "https://images.openfoodfacts.org/images/products/890/106/316/2549/ingredients_en.14.full.jpg"
+    },
+    "additional_sha256": {
+      "britannia-mariegold-front.jpg": "eb8da45586527cda26230a45f5f3e73812fd2122bb018754f26f924ac6fc1700",
+      "britannia-mariegold-ingredients.jpg": "1ae2bc24c4f6e4b0c339b2c1e9d9edbc696e8e96c32a1518a211dfbe2a214691"
+    }
+  },
+  {
+    "off_code": "8901648014843",
+    "image": "mother-dairy-yogurt-ingredients.jpg",
+    "additional_images": [
+      "mother-dairy-yogurt-front.jpg"
+    ],
+    "product": "Mango Fruit Yoghurt",
+    "brand": "Mother Dairy",
+    "market": "India, 100 g cup with domestic MRP in INR",
+    "category": "yogurt",
+    "quality": "curved, soft focus, strongly colored small in-line text",
+    "basis": "per_100g",
+    "serving_size_text": "100 g",
+    "serving_metric": [
+      100,
+      "g"
+    ],
+    "nutrients": {
+      "energy_kcal": [
+        132,
+        "kcal"
+      ],
+      "protein_g": [
+        4.1,
+        "g"
+      ],
+      "carbohydrates_g": [
+        18.5,
+        "g"
+      ],
+      "sugar_g": [
+        18.5,
+        "g"
+      ],
+      "added_sugar_g": [
+        12,
+        "g"
+      ],
+      "total_fat_g": [
+        4.6,
+        "g"
+      ],
+      "saturated_fat_g": [
+        3.2,
+        "g"
+      ],
+      "cholesterol_mg": [
+        5.3,
+        "mg"
+      ]
+    },
+    "ingredients": [
+      "milk",
+      "sugar (12%)",
+      "milk solids",
+      "mango pulp-4%",
+      "active lactic culture",
+      "thickening agent (INS 1442)",
+      "dried citrus pulp",
+      "nature-identical flavouring substances and synthetic food colours (INS 102 & INS 110)"
+    ],
+    "allergens": [
+      "dairy"
+    ],
+    "note": "The same underlying photo was assigned to both nutrition and ingredients in the source record, so only the version including both visible panels is used. The photographed sodium digits have insufficient visual certainty and are excluded from the exact field targets.",
+    "source": "https://images.openfoodfacts.org/images/products/890/164/801/4843/ingredients_en.10.full.jpg",
+    "sha256": "3ed90b75bd96c2bf14727e11d9063d083dec32687bc22d8feba668520cd38616",
+    "photo_metadata": {
+      "mother-dairy-yogurt-ingredients.jpg": {
+        "role": "ingredients",
+        "width": 2002,
+        "height": 1757,
+        "exif_orientation": 1,
+        "attribution": "krishanti"
+      },
+      "mother-dairy-yogurt-front.jpg": {
+        "role": "front",
+        "width": 2741,
+        "height": 3007,
+        "exif_orientation": 1,
+        "attribution": "krishanti"
+      }
+    },
+    "source_record": "https://world.openfoodfacts.org/product/8901648014843",
+    "source_license": "CC BY-SA 3.0 as published by Open Food Facts",
+    "source_license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "additional_sources": {
+      "mother-dairy-yogurt-front.jpg": "https://images.openfoodfacts.org/images/products/890/164/801/4843/front_en.3.full.jpg"
+    },
+    "additional_sha256": {
+      "mother-dairy-yogurt-front.jpg": "67ac6a7feb4ec69e78f6a273d066dc93acfd3a6344f2f73ba263740c75119259"
+    }
+  }
+]

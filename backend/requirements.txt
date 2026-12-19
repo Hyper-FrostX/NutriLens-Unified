@@ -12,6 +12,7 @@ python-multipart>=0.0.20,<1
 Pillow>=10.4,<13
 pytesseract>=0.3.13,<0.4
 opencv-python-headless>=4.10,<5
+zxing-cpp>=3.2.2,<4
 pytest>=8,<10
 ruff>=0.11,<1
 httpx>=0.27,<1

@@ -7,6 +7,7 @@ import {
 export function buildLabelCorrections(review) {
   return {
     product_name: review.productName,
+    ...(review.productCategory ? { product_category: review.productCategory } : {}),
     basis: review.basis,
     serving_size_text: review.servingSize,
     ingredients_text: review.ingredientsText,
@@ -45,6 +46,7 @@ export function buildProductAnalysisPayload({
   dietaryDeclaration = "",
   netQuantity = "",
   servingsPerPackage = "",
+  barcode = "",
   declaredAllergenText = "",
   ingredientsText,
   mayContainText,
@@ -69,7 +71,7 @@ export function buildProductAnalysisPayload({
     product_name: productName.trim() || null,
     ...Object.fromEntries(Object.entries({
       brand, dietary_declaration: dietaryDeclaration, net_quantity: netQuantity,
-      servings_per_package: servingsPerPackage,
+      servings_per_package: servingsPerPackage, barcode,
     }).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.trim()])),
     label_text: labelText.trim() || null,
     product_category: productCategory?.trim() || null,
@@ -130,9 +132,13 @@ export function buildProductAnalysisPayload({
       throw new Error(`${field.label} must be a non-negative number.`);
     }
 
+    if (!entry?.unit) {
+      if (correctionsConfirmed) throw new Error(`Choose the printed unit for ${field.label.toLowerCase()}.`);
+      continue;
+    }
     payload.additional_nutrients[field.name] = {
       value,
-      unit: entry?.unit || field.unit,
+      unit: entry.unit,
     };
   }
 

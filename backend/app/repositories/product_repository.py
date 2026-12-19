@@ -9,7 +9,7 @@ class ProductRepository:
     def list_with_nutrients(
         session: Session,
         *,
-        limit: int = 200,
+        limit: int = 500,
     ) -> list[Product]:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")

@@ -9,6 +9,29 @@ MIN_OCR_DIMENSION = 1200
 MAX_OCR_DIMENSION = 3200
 
 
+def assess_photo_quality(image: Image.Image) -> dict:
+    """Flag likely readability problems without rejecting a valid photo."""
+    sample = image.copy()
+    sample.thumbnail((900, 900), Image.Resampling.LANCZOS)
+    gray = np.asarray(sample.convert("L"))
+    low, high = np.percentile(gray, (5, 95))
+    issues = []
+    if min(image.size) < 360:
+        issues.append("small_image")
+    if high - low < 45:
+        issues.append("low_contrast")
+    if cv2.Laplacian(gray, cv2.CV_32F).var() < 22:
+        issues.append("blur")
+    # Local clipped highlights can indicate glare on a dark package. Ignore
+    # clipped backgrounds and paper that occupy most of the photograph.
+    clipped = (gray >= 252).astype(np.uint8)
+    if high - low >= 100 and .015 <= clipped.mean() <= .18:
+        count, _, stats, _ = cv2.connectedComponentsWithStats(clipped)
+        if count > 1 and np.max(stats[1:, cv2.CC_STAT_AREA]) >= gray.size * .012:
+            issues.append("possible_glare")
+    return {"width": image.width, "height": image.height, "issues": issues}
+
+
 @dataclass
 class ImageVariant:
     image: np.ndarray

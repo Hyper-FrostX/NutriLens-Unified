@@ -7,7 +7,7 @@ Use the header menu to open navigation for the current workspace. The drawer sta
 | Module | Workflow |
 | --- | --- |
 | Food Scan | Take or upload a photo of a dish or mixed plate. Confirm the proposed foods, then edit grams or piece counts to estimate calories and macros. |
-| Label Scanning | Take or upload up to four photos of the same package. Use separate photos for the front, ingredients and nutrition panel when needed. Rotate or crop each photo before scanning. Review conflicting readings in **Edit Detected Values** and save corrections to rerun the analysis. Guest preferences last for the current app session. Accounts can save preferences to their profile. |
+| Label Scanning | Take or upload up to four photos of the same package. Use separate photos for the front, ingredients and nutrition panel when needed. Rotate or crop each photo before scanning. Review source photos, conflicting readings, and nutrition panels in **Edit Detected Values**. Guests can reapply preferences to an existing report, and accounts can save preferences to their profile. [Label Scanning architecture and evaluation](docs/LABEL-SCANNING.md) |
 
 ## Install from Git
 
@@ -21,12 +21,14 @@ Install 64-bit Python 3.14, Node.js 24 LTS, and Tesseract with English language 
 git clone https://github.com/Hyper-FrostX/NutriLens-Unified.git
 cd NutriLens-Unified
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup_windows.ps1 -Torch cpu
-powershell -NoProfile -ExecutionPolicy Bypass -File .\start_windows.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start_windows.ps1 --normal-state
 ```
 
 If you have a supported NVIDIA driver and want the CUDA wheel, use `-Torch cuda` during setup. Setup installs the selected PyTorch wheel in this project’s isolated Food Scan environment. Use `--device cpu` with the startup script to use CPU inference, including with the CUDA wheel installed.
 
-Label Scanning runs locally with English Tesseract. The API accepts repeated `file` parts at `/api/label/extract/label`, with a limit of four images and 15 MB per image. A configured Gemini Vision provider is available for explicit single-photo API requests with `?use_vision=true`.
+The launcher requires an explicit state mode. Use `--normal-state` only to run the application with its configured data. For tests, start it with `--verification-state .work\verification-new`; that directory must not already exist and must be outside `.state`. Verification mode keeps Label and Food databases in that new directory. Normal Food Scan startup performs its existing six-hour stale-draft cleanup. Before a pending SQLite Label migration, normal mode creates a separate online backup beside the database and verifies its integrity and Alembic revision; protect these copies because they contain application data. A pending migration on an existing non-SQLite database requires a verified external backup and a matching revision token displayed by the launcher. Set `LABEL_MIGRATION_BACKUP_VERIFIED` for that startup only; the launcher clears it after the migration attempt. Never use normal state for tests.
+
+Label Scanning offers **Offline Scan** with local OCR and **AI Scan** with Gemini Vision. AI Scan sends up to four photos of one package to Google after you select the mode and submit the scan. Both modes decode common EAN and UPC formats locally with ZXing-C++. The API accepts repeated `file` parts at `/api/label/extract/label`, with a limit of four images, 15 MiB and 25 megapixels per image. Use `?scan_mode=ai` for Gemini. Photo roles are optional. [Gemini setup](docs/LABEL-SCANNING.md#gemini-configuration)
 
 ### Apple Silicon macOS
 
@@ -36,20 +38,22 @@ Use native arm64 Python. On a machine with Homebrew, `brew install git python@3.
 git clone https://github.com/Hyper-FrostX/NutriLens-Unified.git
 cd NutriLens-Unified
 bash setup_macos.sh
-bash start_macos.sh
+bash start_macos.sh --normal-state
 ```
 
-The Food Scan runtime selects an available CUDA or MPS device where supported and falls back to CPU. Use `bash start_macos.sh --device cpu` to force CPU. The Windows verification report records the hardware actually tested.
+The Food Scan runtime selects an available CUDA or MPS device where supported and falls back to CPU. Use `bash start_macos.sh --normal-state --device cpu` to force CPU. For verification, use `bash start_macos.sh --verification-state .work/verification-new`.
 
 ## Run the review
 
 Open `http://127.0.0.1:8000` when the terminal prints `LabelLens is ready at http://127.0.0.1:8000`. The launcher checks the homepage before printing this line. Press Ctrl+C in the startup terminal to stop both services. [Review walkthrough](docs/REVIEW.md)
 
-After setup, Food Scan uses the packaged models and nutrition references offline. Label OCR, personalized analysis, and grounded Q&A also work locally. Optional Gemini features and remote product lookups require internet access. Project-local dependencies and caches live in `.runtime/`, `frontend/node_modules/`, and `.work/`.
+After setup, Food Scan uses the packaged models and nutrition references offline. Label OCR, barcode reading, personalized analysis, and grounded Q&A also work locally. A cached PWA still needs a connection to the running local gateway for a new scan. Optional Gemini features require internet access. Project-local dependencies and caches live in `.runtime/`, `frontend/node_modules/`, and `.work/`.
 
 **Take a Photo** opens a live camera on the loopback address or on an HTTPS deployment. Allow camera access in the browser, capture a frame, and select **Use Photo**. Label Scanning also offers rotation and a framing guide. If camera access is unavailable, choose **Upload Image**. Photograph one label panel at a time so its nutrient values, serving basis, and declarations stay together.
 
 ## Model installation
+
+For Label Scanning's optional CPU text detector and recognizer, use `-LabelOcrModels` on Windows or `--label-ocr-models` on macOS. The models run locally after setup. [Label OCR installation and verification](backend/README.md#optional-pp-ocrv5-detection-and-recognition)
 
 Git retrieves `release/nutriai-inference-private.zip` with the source. Setup checks the archive’s SHA-256 and manifest, then verifies all four weights before installing them into `food/backend/models/release/`. Setup reuses a valid installation and startup verifies the installed weights before loading them. The default profile runs the calibrated 36-class classifier and dedicated food-region detector. The other two weights support explicit rollback profiles. [Model manifest](food/deployment/models.json) · [Manual verification and rollback](docs/MODELS.md)
 
@@ -58,8 +62,8 @@ Git retrieves `release/nutriai-inference-private.zip` with the source. Setup che
 Optional settings belong in a root `.env` based on `.env.example`. CLI flags such as `--device`, `--profile`, and `--port` override their environment defaults. `LABELLENS_STATE_DIR` defaults to `.state/`.
 
 - **Food Scan** uses its own SQLite database and upload directory. The Food Scan meal journal and accounts retain their upstream behavior.
-- **Label Scanning** uses its own SQLite database for the portable default. The application applies the existing five Alembic migrations and idempotently seeds the ingredient knowledge base on startup. To use PostgreSQL, create an empty database and role with schema permissions, then set `LABEL_DATABASE_URL` to a `postgresql+psycopg://` connection URL. Percent-encode password characters when needed. Backup and use your own dedicated database if connecting an existing installation.
-- **Grounded Q&A** can answer from the current rule-based report. Personalized reports use the local answer path. To enable the optional hosted Gemini path for other reports, set `AI_PROVIDER=gemini`, `AI_API_KEY`, and an enabled `AI_MODEL`. The existing optional Gemini image path may receive the uploaded label when configured. Set `DISABLE_GEMINI_VISION=true` to keep label images local.
+- **Label Scanning** uses its own SQLite database for the portable default. Startup applies the Alembic migration chain and idempotently seeds the ingredient knowledge base, reference catalog and provenance-labeled Open Food Facts community snapshot. Community product data is not manufacturer-verified; see its [attribution and license notice](backend/app/data/OPEN-FOOD-FACTS-ATTRIBUTION.md). To use PostgreSQL, create an empty database and role with schema permissions, then set `LABEL_DATABASE_URL` to a `postgresql+psycopg://` connection URL. Percent-encode password characters when needed. Back up an existing installation before migrating it.
+- **Grounded Q&A** answers from the current rule-based report locally by default. A per-question opt-in enables configured hosted Q&A for eligible reports. Personalized reports run locally. Set `DISABLE_GEMINI_VISION=true` to disable explicit hosted photo analysis.
 
 ## Project layout
 
@@ -84,6 +88,8 @@ The browser stack is Vite, React and JavaScript from the NutriAI food workspace.
 | Expanded classifier on NutriAI’s 2,662 held-out food images | 92.49% top-1 accuracy, 98.31% top-3 accuracy, 90.45% macro-F1 |
 | Unified Windows food benchmark | 17 fixtures exercised on CPU and GTX 1650 CUDA, with nine of eleven supported single-dish labels matched and two declined on each device |
 | Unified browser verification | Food and label workflows completed in Chrome. The single-dish correction to two idli returned a 100 g, 132 kcal estimate. |
+
+See the [Label Scanning verification results](docs/LABEL-SCANNING.md#verified-status) for real-photo extraction, the independent holdout, test isolation and internet-independent analysis.
 
 Nutrition totals are reference estimates. Mixed plates can produce suggestions on unsupported photos, so confirm the foods and portions before using the totals. OCR needs a legible label and human review. Stored alternatives depend on comparable product data. Local grounded Q&A was verified. Live Gemini requests still require credentials and verification. Apple Silicon dependency resolution passed, and physical macOS runtime and MPS testing remain pending. [Evaluation methods and results](docs/VERIFICATION.md)
 

@@ -1,5 +1,52 @@
 # Packaged label OCR accuracy
 
+The November results below describe historical development runs. Photos used to tune the OCR now serve as regression cases. The December verification uses a separate, pinned photo set in addition to paired development runs. [December results and evaluation protocol](LABEL-SCANNING.md#evaluation-method)
+
+## December 18 current frozen-set re-evaluation
+
+The current Offline Scan pipeline was rerun against the previously frozen three-product Indian-market holdout. The manifest and five photo hashes were unchanged. No implementation was tuned against this holdout.
+
+| Set | Exact nutrition fields | Incorrect | Wrong basis | Missing | Median | p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Frozen three-product holdout, first observations | 23 / 25 | 0 | 0 | 2 | 11.260 s | 21.604 s |
+
+This is 92% exact field recall and 100% precision among accepted fields on five photographs from three products; it is not evidence of broad market accuracy. Strict ingredient matches were 6 / 15 (0 false positives, 9 false negatives), allergen matches were 5 / 9 (0 false positives, 4 false negatives), and exact product names were 0 / 3. Two nutrient readings on the Parle-G nutrition case were withheld. The run used an in-memory SQLite catalog and made no network or Gemini calls.
+
+Reproduce the exact run with the pinned manifest and local photo bytes:
+
+```powershell
+.\.runtime\label\Scripts\python.exe tests\evaluate_packaged_labels.py --manifest .work\phase6-hybrid-20261213165818\unseen\frozen-manifest.json --photos .work\phase6-hybrid-20261213165818\unseen --output .work\comprehensive-upgrade\independent-offline-current.json
+```
+
+The manifest hash was `a900b55fcfb4d35e8d6bbf3911ac43b79d772345840cf14f5d835a335a213f83`. The detailed per-case output is in the ignored `.work/comprehensive-upgrade/independent-offline-current.json`.
+
+The separate 24-product suite remains 81 / 181 exact, with 0 incorrect, 100 missing and 0 wrong-basis fields. Other archived regression suites measured 50 / 62 development, 10 / 21 Saffola/Amul, 34 / 62 on the seven-product suite, 32 / 52 over repeated four-product scans, and 71 / 72 on the synthetic control. These are different cohorts and must not be combined into one accuracy percentage.
+
+## December 11 Tesseract benchmark (historical)
+
+The current production Tesseract pipeline was evaluated with the existing
+`tests/evaluate_label_ocr.py` and `tests/evaluate_packaged_labels.py`
+evaluators. The independent run used two scans per case and a new output path.
+
+| Set | Exact fields | Incorrect | Missing | Median | p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Synthetic control suite | 71 / 72 | 0 | 1 | 2.370 s | 7.979 s |
+| Development real-photo set | 20 / 62 | 0 | 42 | 9.649 s | 21.958 s |
+| Independent four-product set, first observations | 13 / 26 | 0 | 13 | 10.282 s | 36.926 s |
+| Independent four-product set, two repeated scans | 26 / 52 | 0 | 26 | 10.156 s | 36.926 s |
+
+The independent set contains 4 unique products and 7 unique photographs.
+All 4 cases repeated identically. The current independent run improved from the
+pinned baseline of 18 / 52 exact fields with 2 incorrect and 32 missing fields,
+but p95 latency increased. The 50% exact recall remains below the stated 80%
+independent engineering target.
+
+The current development set contains 8 unique products and 13 photographs.
+It produced 5 allergen true positives, 0 false positives and 3 false negatives.
+Ingredient extraction produced 0 true positives, 1 false positive and 24 false
+negatives. These results are small and should not be generalized to a broad
+market population.
+
 ## November 29 repair benchmark
 
 The baseline was the fetched `3e91fb6` backend. All Tesseract comparisons used the same image bytes on Windows with Tesseract `5.5.3.20260724`, English language data, and the existing Python 3.14 environment. Timings are single-run wall-clock measurements on the same workstation. They include image preprocessing, OCR and extraction.

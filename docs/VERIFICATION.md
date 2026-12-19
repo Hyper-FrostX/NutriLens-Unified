@@ -31,11 +31,13 @@ Food Scan identified Idli and displayed 132 kcal for two pieces. The mixed-plate
 - Regression tests in `backend/tests/test_api.py`, `test_image_intelligence.py`, `test_label_ocr.py` and `test_label_parser.py`, `tests/browser_walkthrough.mjs`, `tests/test_unified_http.py`, and the local benchmark in `tests/evaluate_label_ocr.py` and `tests/fixtures/label-ocr-holdout.json`.
 - Usage and evidence in `README.md`, `docs/VERIFICATION.md` and `docs/LABEL-OCR-ACCURACY.md`.
 
-Run the production build from the project root with the existing Windows startup command.
+The launcher requires an explicit state mode. Use `--normal-state` for the application’s configured data; it is not a test mode. Use a new directory outside `.state` for each verification run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\start_windows.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start_windows.ps1 --verification-state .work\verification-new
 ```
+
+The Food Scan service performs its existing six-hour stale-draft cleanup when it starts. Verification mode directs both services to the new isolated state. Normal mode backs up an existing SQLite Label database before pending migrations and leaves a verified copy beside the database; secure it because it contains application data. For an existing non-SQLite database, first verify an external backup and acknowledge the migration-specific token displayed by the launcher. Supply `LABEL_MIGRATION_BACKUP_VERIFIED` for that startup only; the launcher clears it after the migration attempt.
 
 The benchmark describes how the photos were annotated, which measurements improved, and where the scanner still needs review. [OCR accuracy results](LABEL-OCR-ACCURACY.md)
 
@@ -124,7 +126,7 @@ Verified on Windows 11 on November 28, 2026. The application starts at `http://1
 
 ## Label Scanning results redesign
 
-The documented `powershell -NoProfile -ExecutionPolicy Bypass -File .\start_windows.ps1` command started the public gateway on port 8000 with isolated verification data. The production frontend build and lint passed. The frontend tests passed **42 of 42**, the LabelLens backend tests passed **388 of 388**, and the live gateway tests passed **6 of 6**. The backend suite emitted one existing Starlette test client deprecation warning.
+The historical verification command omitted an explicit mode, so its state isolation cannot be established from that command alone. On 2026-12-13, a normal-state gateway startup was associated with migration `d4cb8e2a6172` and a cleanup of four stale Food Scan drafts. See the incident investigation in `.work/DEVELOPMENT-CHECKPOINT.md` and `.work/LABELLENS-FINAL-DEVELOPMENT-REPORT.md`; the exact draft IDs and ownership are unknown, and no pre-incident backup was found. The test results below are historical and are not evidence that the affected normal databases were isolated.
 
 Chrome scanned the synthetic biscuit label and verified the six result sections in order, the absence of the default OCR review and inputs, the backend score of 51, the nutrition basis and the allergen findings. The correction dialog restored the original result on Escape and reran the analysis on save. The edited fixture showed a score of 63, 120 mg sodium, a 30 g serving, a dash for cleared protein, and the peanut finding with its supporting evidence. Manual entry without a nutrition basis showed an unavailable score and assessment. The grounded product question returned the label's allergen declarations. The live API test verified that a comparable saved product was returned and that a product with a different basis was excluded. The guest walkthrough verified the empty alternatives state.
 
@@ -136,7 +138,7 @@ Before the fix, the active LabelLens gateway returned HTTP 200 for `/` on port 8
 
 The public gateway now serves the homepage explicitly and redirects `/favicon.ico` to the packaged SVG. The private Food Scan listener sends browser requests for the homepage or favicon to the public gateway. The launcher checks the public homepage before printing the ready URL. A second launch on an occupied port exits with a port diagnostic before loading models.
 
-The documented command was run in a fresh PowerShell process with the default state and port. The homepage, direct SPA routes, generated JS and CSS, favicon and both health endpoints passed. The six live integration tests and the Chrome workflow ran through the same public port with isolated test state.
+The historical command used the default state and did not request verification mode. The functionality checks recorded here do not establish that the normal databases were isolated. A later startup log on 2026-12-13 recorded the normal-state Food draft cleanup and Label migration described above. Current verification must use the explicit fresh `--verification-state` command at the top of this document; the HTTP harness rejects a gateway whose health response does not say `runtime_mode: verification`.
 
 ## Architecture and imported source
 

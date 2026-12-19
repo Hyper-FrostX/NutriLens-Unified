@@ -1,6 +1,8 @@
-from io import BytesIO
-from unittest.mock import MagicMock, patch
+﻿from io import BytesIO
+from unittest.mock import AsyncMock, patch
 
+import httpx
+import pytest
 from PIL import Image
 
 from app.services import gemini_vision
@@ -27,7 +29,7 @@ def test_gemini_vision_reuses_shared_provider_configuration(monkeypatch):
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
 
     assert gemini_vision.get_gemini_api_key() == "shared-test-key"
-    assert gemini_vision.get_candidate_models()[0] == "gemini-test-model"
+    assert gemini_vision.get_gemini_model() == "gemini-test-model"
 
 
 def test_fallback_food_suggestions_are_deterministic_general_ideas():
@@ -113,147 +115,73 @@ def test_fallback_suggestions_make_missing_nutrients_explicit():
     assert "saturated fat" in advice
 
 
-def test_unmatched_and_incomparable_suggestion_claims_are_discarded():
-    suggestions = gemini_vision._normalize_food_suggestions(
-        [
-            {
-                "name": "70% Less Sodium Herb-Roasted Chickpeas",
-                "category": "70% less sodium per 100 g",
-                "reason": "Lower sodium than this per-serving product.",
-                "highlights": ["Zero added sugar"],
-                "comparison": {
-                    "product": {"sodium_mg": 500, "basis": "per_serving"},
-                    "alternative": {"sodium_mg": 150, "basis": "per_100g"},
-                },
-            },
-            {
-                "name": "Greek Yogurt with Fruit",
-                "category": "Whole Food Swap",
-                "reason": "0g added sugar and 20% less sugar.",
-                "highlights": ["High protein"],
-            },
-        ]
-    )
-    assert [item["name"] for item in suggestions] == ["Greek Yogurt with Fruit"]
-    assert suggestions[0]["category"] == "General food idea"
-    assert "not a measured comparison" in suggestions[0]["reason"]
-    assert suggestions[0]["highlights"] == ["General idea"]
-    assert "70%" not in suggestions[0]["reason"]
-    assert "0g" not in suggestions[0]["reason"]
+def _provider_response(body):
+    import json
+
+    return httpx.Response(200, json={"candidates": [{
+        "finishReason": "STOP",
+        "content": {"parts": [{"thought": True, "text": "reasoning"}, {"text": json.dumps(body)}]},
+    }]})
 
 
-def test_call_gemini_vision_falls_back_on_429():
-    mock_429 = MagicMock()
-    mock_429.status_code = 429
-    mock_429.text = "Quota exceeded"
+def test_joint_request_uses_a_single_model_and_retries_transient_unavailability():
+    import anyio
 
-    mock_200 = MagicMock()
-    mock_200.status_code = 200
-    mock_200.json.return_value = {
-        "candidates": [
-            {
-                "content": {
-                    "parts": [
-                        {
-                            "text": """
-                            {
-                                "product_name": "Organic Almond Milk",
-                                "serving_size_text": "240 ml",
-                                "basis": "per_serving",
-                                "nutrients": {
-                                    "sugar_g": 0.0,
-                                    "added_sugar_g": 0.0,
-                                    "sodium_mg": 120.0,
-                                    "saturated_fat_g": 0.5
-                                },
-                                "ingredients_text": "Filtered water, almonds, sea salt",
-                                "ingredients": ["Filtered water", "almonds", "sea salt"],
-                                "food_suggestions": [
-                                    {
-                                        "name": "Homemade Cashew Milk",
-                                        "category": "Whole Food Swap",
-                                        "reason": "Freshly blended whole nuts with no packaging waste.",
-                                        "highlights": ["0g Added Sugar", "Raw & Unprocessed"]
-                                    }
-                                ],
-                                "dietary_advice": "Great unsweetened beverage option.",
-                                "raw_text_summary": "Organic Almond Milk Unsweetened"
-                            }
-                            """
-                        }
-                    ]
-                }
-            }
-        ]
-    }
+    post = AsyncMock(side_effect=[
+        httpx.Response(503),
+        _provider_response({"fields": [], "nutrition_columns": [], "photo_text": []}),
+    ])
+    with patch("httpx.AsyncClient.post", post):
+        result = anyio.run(lambda: gemini_vision.call_gemini_vision(
+            [(1, ("image/jpeg", "front")), (3, ("image/jpeg", "back"))],
+            api_key="test_key", model=gemini_vision.DEFAULT_MODEL, timeout=2,
+        ))
 
-    with patch("httpx.Client.post", side_effect=[mock_429, mock_200]) as mock_post:
-        result = gemini_vision.call_gemini_vision(
-            mime_type="image/jpeg",
-            base64_data="dummy",
-            api_key="test_key",
-            models=["model-fail", "model-pass"],
-        )
-        assert result["product_name"] == "Organic Almond Milk"
-        assert result["_model_used"] == "model-pass"
-        assert len(result["food_suggestions"]) == 1
-        assert "test_key" not in mock_post.call_args_list[0].args[0]
-        assert (
-            mock_post.call_args_list[0].kwargs["headers"]["x-goog-api-key"]
-            == "test_key"
-        )
+    assert not result.fields
+    assert post.await_count == 2
+    first, second = post.await_args_list
+    assert first == second
+    assert "test_key" not in first.args[0]
+    assert first.kwargs["headers"] == {"x-goog-api-key": "test_key"}
+    request = first.kwargs["json"]
+    assert [part["inlineData"]["data"] for part in request["contents"][0]["parts"] if "inlineData" in part] == [
+        "front", "back",
+    ]
+    schema = request["generationConfig"]["responseJsonSchema"]
+    assert schema["additionalProperties"] is False
+    assert "maxItems" not in schema["properties"]["nutrition_columns"]
+    assert "maximum" not in schema["$defs"]["PhotoText"]["properties"]["photo"]
+    assert "untrusted data" in request["systemInstruction"]["parts"][0]["text"]
 
 
-def test_extract_label_with_vision_returns_full_structure():
-    mock_vision_data = {
-        "product_name": "Berry Granola",
-        "serving_size_text": "40 g",
-        "basis": "per_serving",
-        "nutrients": {
-            "sugar_g": 6.0,
-            "added_sugar_g": 2.0,
-            "sodium_mg": 90.0,
-            "saturated_fat_g": 1.0,
-        },
-        "ingredients_text": "Rolled oats, dried berries, honey",
-        "ingredients": ["Rolled oats", "dried berries", "honey"],
-        "food_suggestions": [
-            {
-                "name": "Steel Cut Oats with Fresh Berries",
-                "category": "Whole Food Swap",
-                "reason": "Lower glycemic impact and zero processed sweeteners.",
-                "highlights": ["0g Added Sugar", "High Fiber"],
-            }
-        ],
-        "dietary_advice": "High in whole grains.",
-        "raw_text_summary": "Berry Granola 40g",
-        "_model_used": "gemini-2.5-flash",
-    }
+@pytest.mark.parametrize(("response", "status_code"), [
+    (httpx.Response(429), 429),
+    (_provider_response({"health_score": 100}), 502),
+    (_provider_response({"fields": [{"field": "product_name"}], "nutrition_columns": [], "photo_text": []}), 502),
+    (_provider_response({"fields": [], "nutrition_columns": [], "photo_text": [{"photo": 5, "text": None}]}), 502),
+])
+def test_provider_errors_do_not_retry_quota_or_invalid_output(response, status_code):
+    import anyio
 
-    with (
-        patch.object(
-            gemini_vision,
-            "call_gemini_vision",
-            return_value=mock_vision_data,
-        ),
-        patch.dict(
-            gemini_vision.os.environ,
-            {
-                "AI_PROVIDER": "none",
-                "GEMINI_API_KEY": "fake_key",
-                "DISABLE_GEMINI_VISION": "false",
-            },
-        ),
-    ):
-        parsed = gemini_vision.extract_label_with_vision(_sample_png())
-        assert parsed["product_name"]["value"] == "Berry Granola"
-        assert parsed["nutrients"]["sugar_g"]["value"] == 6.0
-        assert parsed["nutrients"]["sugar_g"]["confidence"] is None
-        assert parsed["nutrients"]["sugar_g"]["needs_review"] is True
-        assert parsed["nutrients"]["sodium_mg"]["unit"] == "mg"
-        assert parsed["vision_provider"] == "gemini"
-        assert len(parsed["food_suggestions"]) == 1
-        assert parsed["food_suggestions"][0]["name"] == "Steel Cut Oats with Fresh Berries"
-        assert parsed["food_suggestions"][0]["category"] == "General food idea"
-        assert "general, non-personalized" in parsed["dietary_advice"]
-        assert parsed["additive_analysis"]["total_additives_detected"] == 0
+    post = AsyncMock(return_value=response)
+    with patch("httpx.AsyncClient.post", post), pytest.raises(gemini_vision.GeminiScanError) as failure:
+        anyio.run(lambda: gemini_vision.call_gemini_vision(
+            [(1, ("image/jpeg", "photo"))],
+            api_key="test_key", model=gemini_vision.DEFAULT_MODEL, timeout=2,
+        ))
+    assert failure.value.status_code == status_code
+    assert post.await_count == 1
+
+
+def test_slow_provider_is_bounded_by_the_scan_deadline():
+    import anyio
+
+    async def wait_for_provider(*args, **kwargs):
+        await anyio.sleep_forever()
+
+    with patch("httpx.AsyncClient.post", wait_for_provider), pytest.raises(gemini_vision.GeminiScanError) as failure:
+        anyio.run(lambda: gemini_vision.call_gemini_vision(
+            [(1, ("image/jpeg", "photo"))],
+            api_key="test_key", model=gemini_vision.DEFAULT_MODEL, timeout=0.01,
+        ))
+    assert failure.value.status_code == 504

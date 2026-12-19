@@ -1,9 +1,16 @@
 import json
 import math
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
+from app.schemas.catalog import validated_gtin
 from app.schemas.personalized_analysis import PersonalizedAnalysisInput
 from app.schemas.profile import (
     AllergenChoice,
@@ -35,10 +42,15 @@ class ScanPreferences(BaseModel):
 class ProductAnalysisInput(PersonalizedAnalysisInput):
     product_name: str | None = Field(default=None, max_length=200)
     brand: str | None = Field(default=None, max_length=120)
+    barcode: str | None = Field(default=None, max_length=20)
     dietary_declaration: str | None = Field(default=None, max_length=100)
     net_quantity: str | None = Field(default=None, max_length=60)
     servings_per_package: str | None = Field(default=None, max_length=60)
     product_category: str | None = Field(default=None, max_length=120)
+    additive_identifiers: list[Annotated[str, StringConstraints(
+        max_length=30,
+        pattern=r"(?i)^(?:INS\s*[-:]?\s*|E\s*[- ]?)?[0-9]{3,4}[a-z]?(?:\s*\([ivx]+\))?$",
+    )]] = Field(default_factory=list, max_length=100)
     label_text: str | None = Field(default=None, max_length=20000)
     label_corrections: dict[str, Any] = Field(default_factory=dict, max_length=100)
     corrections_confirmed: bool = False
@@ -72,9 +84,11 @@ class ProductAnalysisInput(PersonalizedAnalysisInput):
         if not isinstance(value, dict):
             return value
         data = dict(value)
-        for name in ("brand", "net_quantity", "servings_per_package", "dietary_declaration"):
+        for name in ("brand", "barcode", "net_quantity", "servings_per_package", "dietary_declaration"):
             if isinstance(data.get(name), dict):
                 data[name] = data[name].get("value")
+        if isinstance(data.get("additive_identifiers"), dict):
+            data["additive_identifiers"] = data["additive_identifiers"].get("value") or []
         if isinstance(data.get("validation"), dict):
             data.setdefault("extraction_metadata", {
                 key: data[key] for key in ("validation", "processing", "ocr_quality") if isinstance(data.get(key), dict)
@@ -92,6 +106,11 @@ class ProductAnalysisInput(PersonalizedAnalysisInput):
     @classmethod
     def normalize_product_name(cls, value: str | None) -> str | None:
         return value.strip() or None if value is not None else None
+
+    @field_validator("barcode")
+    @classmethod
+    def validate_barcode(cls, value: str | None) -> str | None:
+        return validated_gtin(value) if value is not None else None
 
     @field_validator("additional_nutrients")
     @classmethod
@@ -121,6 +140,7 @@ class ProductQuestionInput(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     context: dict[str, Any] = Field(default_factory=dict)
     explanation_level: Literal["brief", "standard", "detailed"] = "standard"
+    allow_external: bool = False
 
     @field_validator("question")
     @classmethod

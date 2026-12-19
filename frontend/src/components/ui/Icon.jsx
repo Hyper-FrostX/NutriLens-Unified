@@ -120,6 +120,11 @@ const iconPaths = {
     </>
   ),
   arrowLeft: <path d="M19 12H5m0 0 6-6M5 12l6 6" />,
+  arrowRight: <path d="M5 12h14m-6-6 6 6-6 6" />,
+  package: <path d="m3.5 7.5 8.5-4 8.5 4v9L12 21l-8.5-4.5zm0 0L12 12l8.5-4.5M12 12v9m-4.25-15.5 8.5 4.25" />,
+  edit: <path d="m14.5 5.5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11z" />,
+  more: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>,
+  message: <path d="M20 15a3 3 0 0 1-3 3h-6l-5 3v-3a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3zm-12-4h7" />,
   refresh: (
     <>
       <path d="M20 11a8 8 0 1 0-2.5 6" />

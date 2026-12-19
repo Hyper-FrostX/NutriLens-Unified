@@ -2,6 +2,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import threading
 import time
 from collections import OrderedDict
@@ -633,6 +634,8 @@ def ask_product_question(
     if (
         isinstance(suitability, dict) and suitability.get("profile_configured")
         or isinstance(profile_factors, dict) and any(profile_factors.values())
+        or bool(context.get("personalized_findings"))
+        or re.search(r"\b(?:my (?:health|allerg(?:y|ies)|conditions?|dietary preferences)|i (?:have|am allergic))\b", question, re.I)
     ):
         return answer_product_question(question, context, explanation_level=explanation_level)
     (

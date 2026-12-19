@@ -2,6 +2,8 @@
 
 November 30, 2026. Windows with local English Tesseract and CPU inference.
 
+The catalog, tests and measured timings on this page describe the November 30 run. [December Label Scanning verification](LABEL-SCANNING.md#verified-status)
+
 The baseline was the working tree at the start of this upgrade, including the previous uncommitted fixes. Both revisions received identical image bytes. A nutrient matched only when the amount, unit, and measurement basis matched the package. Ingredient and allergen results use normalized item sets. The sample sets are small and do not estimate population accuracy.
 
 ## Measured results

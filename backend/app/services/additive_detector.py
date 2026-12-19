@@ -3,6 +3,13 @@ from __future__ import annotations
 import re
 from typing import Any, Literal
 
+from app.data.verified_additives import (
+    CODEX_REVIEW_DATE,
+    CODEX_SCOPE,
+    CODEX_SOURCE_NAME,
+    VERIFIED_CODEX_ADDITIVES,
+)
+
 ConcernLevel = Literal[
     "low",
     "moderate",
@@ -898,10 +905,31 @@ for _record in CURATED_ADDITIVES:
         )
 
 
-_SYNONYM_LOOKUP: dict[str, dict[str, Any]] = {}
-for _additive in CURATED_ADDITIVES:
-    for _syn in _additive["synonyms"]:
-        _SYNONYM_LOOKUP[_syn.lower()] = _additive
+_catalog_by_id = {entry["id"]: entry for entry in CURATED_ADDITIVES}
+for _verified in VERIFIED_CODEX_ADDITIVES:
+    _updated = dict(
+        id=_verified.id,
+        name=_verified.name,
+        ins=_verified.ins,
+        e_number=_verified.e_number,
+        synonyms=[_verified.name, *_verified.aliases, f"INS {_verified.ins}"],
+        purpose=_verified.function,
+        concern_level="informational",
+        concern_summary=CODEX_SCOPE,
+        evidence_source=CODEX_SOURCE_NAME,
+        evidence_url=_verified.source_url,
+        regulatory_status="Codex publishes category-specific provisions.",
+        verification_status="VERIFIED",
+        verification_scope=CODEX_SCOPE,
+        reviewed_at=CODEX_REVIEW_DATE.isoformat(),
+    )
+    if _verified.e_number:
+        _updated["synonyms"].extend((_verified.e_number, _verified.e_number.replace("E", "E-", 1)))
+    if _verified.id in _catalog_by_id:
+        _catalog_by_id[_verified.id].clear()
+        _catalog_by_id[_verified.id].update(_updated)
+    else:
+        CURATED_ADDITIVES.append(_updated)
 
 
 def get_curated_additives(
@@ -930,6 +958,21 @@ def _clean_token(text: str) -> str:
     return re.sub(r"[^\w\s\-]", " ", text.lower()).strip()
 
 
+def _alias_pattern(alias: str) -> re.Pattern:
+    code = re.fullmatch(r"(ins|e)\s*-?\s*(\d{3,4}[a-z]?)(?:\(([ivx]+)\))?", alias, re.I)
+    if code:
+        prefix, number, subnumber = code.groups()
+        suffix = rf"\s+{subnumber}" if subnumber else ""
+        return re.compile(rf"(?<!\w){prefix}[\s-]*{number}{suffix}(?!\w)", re.I)
+    return re.compile(rf"(?<!\w){re.escape(_clean_token(alias))}(?!\w)")
+
+
+_IDENTIFIED_ADDITIVES = [
+    (record, tuple(_alias_pattern(alias) for alias in record["synonyms"]))
+    for record in CURATED_ADDITIVES
+]
+
+
 def _extract_parenthetical_segments(text: str) -> list[str]:
     """Extract nested segments inside parentheses/brackets as well as outer text."""
     segments = [text]
@@ -955,24 +998,21 @@ def _match_additive_in_text(raw_phrase: str) -> list[dict[str, Any]]:
         if not cleaned_segment:
             continue
 
-        for additive in CURATED_ADDITIVES:
+        for additive, patterns in _IDENTIFIED_ADDITIVES:
             if additive["id"] in seen_ids:
                 continue
 
-            for syn in additive["synonyms"]:
-                syn_clean = _clean_token(syn)
-                # Word-boundary check: syn must appear as a discrete phrase or word
-                pattern = rf"(?<!\w){re.escape(syn_clean)}(?!\w)"
-                if re.search(pattern, cleaned_segment):
-                    matched.append(additive)
-                    seen_ids.add(additive["id"])
-                    break
+            if any(pattern.search(cleaned_segment) for pattern in patterns):
+                matched.append(additive)
+                seen_ids.add(additive["id"])
 
     return matched
 
 
 def detect_additives(
     ingredients: list[str] | str | None,
+    *,
+    label_identifiers: list[str] | None = None,
 ) -> dict[str, Any]:
     """
     Identify catalog matches without inferring product exposure or safety.
@@ -990,8 +1030,23 @@ def detect_additives(
     seen_additive_ids: set[str] = set()
     unmatched_ingredients: list[str] = []
 
-    for item in ingredient_list:
-        found_in_item = _match_additive_in_text(item)
+    readings = [(item, _match_additive_in_text(item)) for item in ingredient_list]
+    for identifier in label_identifiers or []:
+        code = re.sub(r"[\s:-]", "", identifier.casefold())
+        found = []
+        for additive in CURATED_ADDITIVES:
+            ins = re.sub(r"\s", "", (additive.get("ins") or "").casefold())
+            e_number = re.sub(r"\s", "", (additive.get("e_number") or "").casefold())
+            codes = {ins, "ins" + ins} if ins else set()
+            if e_number:
+                codes.update({e_number, e_number.removeprefix("e")})
+            if code in codes:
+                found.append(additive)
+        if not found and code.startswith(("ins", "e")):
+            found = _match_additive_in_text(identifier)
+        readings.append((identifier, found if len(found) == 1 else []))
+
+    for item, found_in_item in readings:
         if found_in_item:
             for additive in found_in_item:
                 if additive["id"] not in seen_additive_ids:
@@ -1035,7 +1090,7 @@ def detect_additives(
     )
 
     return {
-        "total_ingredients_scanned": len(ingredient_list),
+        "total_ingredients_scanned": len(readings),
         "total_additives_detected": len(matched_additives),
         "overall_concern": overall_concern,
         "counts": {

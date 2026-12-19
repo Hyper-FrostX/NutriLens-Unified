@@ -244,6 +244,32 @@ def test_health_score_uses_per_serving_values_only_with_known_serving_size():
     )
 
 
+def test_health_score_compares_equivalent_metric_servings_on_the_same_basis():
+    small = _health_score(sugar=5, sodium=250, saturated_fat=2, basis="per_serving", serving_size="2 pieces (25 g)")
+    large = _health_score(sugar=10, sodium=500, saturated_fat=4, basis="per_serving", serving_size="50 g")
+    density = _health_score(sugar=20, sodium=1000, saturated_fat=8)
+    assert small["score"] == large["score"] == density["score"]
+    assert small["comparison_basis"] == "per_100g"
+
+
+def test_added_sugar_alone_keeps_a_score_range_for_the_unknown_total():
+    result = _health_score(sugar=None, added_sugar=0, sodium=0, saturated_fat=0)
+    assert result["coverage"] == "partial"
+    assert result["score_interval"] == {"min": 65, "max": 100}
+    assert result["classification"] is None
+
+
+def test_daily_contribution_uses_the_matching_metric_serving():
+    scores = _excess_assessments(basis="per_100g", serving_size="3 pieces (25 g)", sugar=20, added_sugar=10)
+    assert scores[0]["value"] == 20
+    assert scores[0]["contribution_value"] == 5
+    assert scores[0]["contribution_basis"] == "per_serving"
+    assert scores[0]["reference_kind"] == "project_total_sugar_comparator"
+    assert scores[0]["percentage_of_project_reference"] == 10
+    assert scores[1]["reference_kind"] == "fssai_adult_label_reference"
+    assert scores[1]["reference_source_url"].startswith("https://")
+
+
 def test_health_score_caps_penalties_at_category_weights():
     score = _health_score(
         sugar=100,

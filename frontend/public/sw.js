@@ -1,10 +1,10 @@
-const CACHE_VERSION = "v2";
+const BUILD_ASSETS = /* BUILD_ASSETS */ [];
+const CACHE_VERSION = "v3-BUILD_ID";
 const SHELL_CACHE = `nutrilens-shell-${CACHE_VERSION}`;
 const ASSET_CACHE = `nutrilens-assets-${CACHE_VERSION}`;
 const ACTIVE_CACHES = new Set([SHELL_CACHE, ASSET_CACHE]);
 
 const PRECACHE_URLS = [
-  "/",
   "/manifest.webmanifest",
   "/favicon.svg",
   "/icons.svg",
@@ -15,28 +15,33 @@ const PRECACHE_URLS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) =>
-      Promise.allSettled(
-        PRECACHE_URLS.map((url) =>
-          cache.add(new Request(url, { cache: "reload" }))
-        )
-      )
-    )
+    Promise.all([
+      caches.open(ASSET_CACHE).then((cache) => cache.addAll(
+        BUILD_ASSETS.map((url) => new Request(url, { cache: "reload" }))
+      )),
+      caches.open(SHELL_CACHE).then(async (cache) => {
+        await cache.add(new Request("/", { cache: "reload" }));
+        await Promise.allSettled(
+          PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: "reload" })))
+        );
+      }),
+    ]).then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(
+      .then((keys) => {
+        // A tab open during an upgrade may still import a lazy chunk from its previous build.
+        const previousAssets = keys.filter((key) => key.startsWith("nutrilens-assets-") && key !== ASSET_CACHE).at(-1);
+        return Promise.all(
           keys
-            .filter((key) => key.startsWith("nutrilens-") && !ACTIVE_CACHES.has(key))
+            .filter((key) => key.startsWith("nutrilens-") && !ACTIVE_CACHES.has(key) && key !== previousAssets)
             .map((key) => caches.delete(key))
-        )
-      )
+        );
+      })
       .then(() => self.clients.claim())
   );
 });
@@ -56,8 +61,7 @@ self.addEventListener("fetch", (event) => {
 
   // Never cache API, media, or Vite dev/HMR endpoints.
   if (
-    url.pathname.startsWith("/api/") ||
-    url.pathname.startsWith("/media/") ||
+    /^\/(?:api|media)(?:\/|$)/.test(url.pathname) ||
     url.pathname.startsWith("/@") ||
     url.pathname.startsWith("/src/")
   ) {
@@ -67,18 +71,10 @@ self.addEventListener("fetch", (event) => {
   // App shell navigations: network-first with offline fallback to cached "/".
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(SHELL_CACHE).then((cache) => cache.put("/", copy));
-          }
-          return response;
-        })
-        .catch(async () => {
-          const cached = await caches.match("/");
-          return cached || Response.error();
-        })
+      fetch(request).catch(async () => {
+        const cached = await (await caches.open(SHELL_CACHE)).match("/");
+        return cached || Response.error();
+      })
     );
     return;
   }
