@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Icon from "../../components/ui/Icon";
 import LabelPhotoPreview from "./LabelPhotoPreview";
+import { scoreVerdict } from "./scoreVerdict.js";
 import {
   basisLabel, buildReportPresentation, displayPortionFindings, displayPortionWatch, displayUnit,
   formatAmount, formatNumber, formatPercent, groupPersonalFindings, inlineBasis, printedAmount, selectNutritionPortion,
@@ -121,10 +122,12 @@ function HealthScoreRing({ score }) {
 
 function ProductVerdict({ score, busy, onEdit, onPhotos, onMethod }) {
   const correct = score.correction?.photo ? onPhotos : onEdit;
+  const verdict = scoreVerdict(score.tone);
   return (
     <section className="lr-verdict label-score" data-tone={score.tone} aria-labelledby="health-score-title">
       <HealthScoreRing score={score} />
       <div className="lr-verdict-copy">
+        {verdict && <span className="verdict" data-tone={verdict.tone}>{verdict.word}</span>}
         <p className="lr-score-label">Health Score{score.basis ? " · " + inlineBasis(score.basis) : ""}</p>
         <h2 id="health-score-title">{score.verdict}</h2>
         <p className="lr-score-reason">{score.reason}</p>

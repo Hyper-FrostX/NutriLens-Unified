@@ -18,7 +18,7 @@ export default function method() {
       "div",
       { class: "stack stack--sm" },
       el("span", { class: "eyebrow", text: "Simple guide" }),
-      el("h1", { style: { fontSize: "var(--step-4)", maxWidth: "24ch" }, text: "How your meal is estimated" }),
+      el("h1", { style: { maxWidth: "24ch" }, text: "How your meal is estimated" }),
       el("p", {
         class: "hero__lede",
         style: { maxWidth: "58ch" },

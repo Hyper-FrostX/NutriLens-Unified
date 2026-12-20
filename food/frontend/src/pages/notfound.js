@@ -68,7 +68,7 @@ export default function notfound({ path } = {}) {
       "div",
       { class: "notfound" },
       el("span", { class: "notfound__code", text: "404" }),
-      el("h1", { style: { fontSize: "var(--step-3)" }, text: "That page doesn't exist" }),
+      el("h1", { text: "That page doesn't exist" }),
 
       /* The path is shown so a mistyped or stale link is diagnosable, and it is
        * set as text — a crafted URL is untrusted input and never becomes markup. */

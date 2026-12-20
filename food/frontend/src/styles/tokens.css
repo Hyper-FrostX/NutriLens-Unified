@@ -1,12 +1,20 @@
-/* Design tokens — the single source of truth for colour, type, space, motion.
+/* Design tokens — the ONE source of truth for colour, type, space, shape, motion.
  *
- * Dark is the default because the product is a camera surface: photographs read
- * truer against a dark ground, and the app is used at mealtimes indoors. Light
- * is a full peer theme, not an afterthought.
+ * Direction: warm clinical editorial. Cream paper, deep brown-black ink, a serif
+ * for the few moments that should feel considered (titles, verdicts, big
+ * numbers), a clean sans for everything you act on, mono micro-labels for
+ * metadata. Light is the default read; dark is a warm charcoal peer, not an
+ * inversion.
  *
- * Every colour is declared as `--x` (final) plus, where it is composited, an
- * `--x-rgb` triplet so alpha can be applied without a second hard-coded value
- * drifting out of sync with the first.
+ * Rules that keep the product consistent (see docs/DESIGN-SYSTEM.md):
+ *   1. No screen defines its own colour. Anything not in this file is a bug.
+ *   2. Verdict colours (good / caution / avoid) mean ONE thing and are used for
+ *      nothing else. Macro colours (protein / carbs / fat / fiber) likewise.
+ *   3. Every text colour below was checked for WCAG AA on every surface it can
+ *      sit on, in both themes. Faint text is never placed on --surface-3.
+ *
+ * Every composited colour is declared as `--x` plus an `--x-rgb` triplet so alpha
+ * can be applied without a second hard-coded value drifting out of sync.
  */
 
 :root {
@@ -15,59 +23,82 @@
   /* ---- Brand ------------------------------------------------------------ */
   --brand-rgb: 79 168 122;
   --brand: rgb(var(--brand-rgb));
-  --brand-soft: rgb(var(--brand-rgb) / 0.12);
-  --brand-line: rgb(var(--brand-rgb) / 0.28);
+  --brand-soft: rgb(var(--brand-rgb) / 0.14);
+  --brand-line: rgb(var(--brand-rgb) / 0.32);
   --brand-deep: #3d8c63;
-  --brand-ink: #0b140f; /* text that sits *on* brand fills */
+  --brand-ink: #0e1a13; /* text that sits *on* brand fills */
 
-  --accent-rgb: 217 155 46;
+  /* Editorial accent: the single emphasised word in a headline, nothing else. */
+  --accent-rgb: 224 143 138;
   --accent: rgb(var(--accent-rgb));
   --accent-soft: rgb(var(--accent-rgb) / 0.14);
 
+  /* ---- Verdict language (Good / Caution / Avoid) -------------------------- */
+  /* Shared by Food Scan and Label Scanning. Always paired with an icon and a
+   * word, never colour alone. */
+  --good-rgb: 111 203 154;
+  --caution-rgb: 237 168 102;
+  --avoid-rgb: 245 154 146;
+  --good: rgb(var(--good-rgb));
+  --caution: rgb(var(--caution-rgb));
+  --avoid: rgb(var(--avoid-rgb));
+  --good-soft: rgb(var(--good-rgb) / 0.14);
+  --caution-soft: rgb(var(--caution-rgb) / 0.14);
+  --avoid-soft: rgb(var(--avoid-rgb) / 0.14);
+  --good-line: rgb(var(--good-rgb) / 0.34);
+  --caution-line: rgb(var(--caution-rgb) / 0.34);
+  --avoid-line: rgb(var(--avoid-rgb) / 0.34);
+
+  /* Legacy status names kept so existing components inherit the verdict set. */
+  --ok: var(--good);
+  --warn-rgb: var(--caution-rgb);
+  --warn: var(--caution);
+  --warn-soft: var(--caution-soft);
+  --danger-rgb: var(--avoid-rgb);
+  --danger: var(--avoid);
+  --danger-soft: var(--avoid-soft);
+  --info: #9aa8f0;
+
   /* ---- Macro identity --------------------------------------------------- */
-  /* Fixed hues, reused in donuts, bars, legends and item chips. A macro must
-   * be the same colour everywhere or the charts stop being readable at a
-   * glance, which is the only reason they exist. */
-  --protein-rgb: 76 175 212;
-  --carbs-rgb: 224 156 44;
-  --fat-rgb: 214 102 158;
-  --fiber-rgb: 138 196 64;
+  /* Fixed hues for donuts, bars, legends and chips. Chosen to stay clear of the
+   * verdict hues: carbs is yellow-gold, caution is orange, so a "carbs" bar can
+   * never be mistaken for a warning. */
+  --protein-rgb: 108 192 224;
+  --carbs-rgb: 230 194 90;
+  --fat-rgb: 238 143 188;
+  --fiber-rgb: 164 214 90;
   --protein: rgb(var(--protein-rgb));
   --carbs: rgb(var(--carbs-rgb));
   --fat: rgb(var(--fat-rgb));
   --fiber: rgb(var(--fiber-rgb));
 
-  /* ---- Status ----------------------------------------------------------- */
-  --ok: #4fa87a;
-  --warn-rgb: 217 155 46;
-  --warn: rgb(var(--warn-rgb));
-  --warn-soft: rgb(var(--warn-rgb) / 0.14);
-  --danger-rgb: 217 95 95;
-  --danger: rgb(var(--danger-rgb));
-  --danger-soft: rgb(var(--danger-rgb) / 0.14);
-  --info: #7c8ce0;
+  /* ---- Surfaces (dark: warm charcoal) ----------------------------------- */
+  --bg: #151211;
+  --bg-tint: #1a1614;
+  --surface-1: #1d1917;
+  --surface-2: #262120;
+  --surface-3: #312b28;
+  --surface-glass: #1d1917;
+  --surface-raised: rgb(242 234 225 / 0.04);
 
-  /* ---- Surfaces (dark) -------------------------------------------------- */
-  --bg: #111312;
-  --bg-tint: #161917;
-  --surface-1: #181b19;
-  --surface-2: #1f2320;
-  --surface-3: #272b28;
-  --surface-glass: #181b19;
-  --surface-raised: rgb(244 242 237 / 0.04);
-
-  --line: rgb(244 242 237 / 0.08);
-  --line-strong: rgb(244 242 237 / 0.15);
+  --line: rgb(242 234 225 / 0.1);
+  --line-strong: rgb(242 234 225 / 0.18);
 
   /* ---- Text ------------------------------------------------------------- */
-  --text: #eeece6;
-  --text-muted: #a6a39b;
-  --text-faint: #75726b;
-  --text-inverse: #111312;
+  --text: #f2eae1;
+  --text-muted: #bdb2a8;
+  --text-faint: #a59a91;
+  --text-inverse: #151211;
 
   /* ---- Type ------------------------------------------------------------- */
-  --font-sans: "Inter var", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, "Helvetica Neue", system-ui, sans-serif;
+  /* Two families. Fraunces (display) for titles, verdicts and big numbers;
+   * Inter for everything you read or tap. Mono is the system stack, used only
+   * for uppercase micro-labels. Both webfonts are self-hosted so the PWA still
+   * renders correctly offline. */
+  --font-display: "Fraunces Variable", "Iowan Old Style", "Palatino Linotype",
+    Palatino, Georgia, serif;
+  --font-sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif;
   --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo,
     Consolas, monospace;
 
@@ -82,11 +113,12 @@
   --step-4: clamp(1.85rem, 1.45rem + 2vw, 2.95rem);
   --step-5: clamp(2.25rem, 1.6rem + 3.2vw, 4rem);
 
-  --leading-tight: 1.16;
+  --leading-tight: 1.12;
   --leading-snug: 1.35;
   --leading-normal: 1.58;
   --tracking-tight: -0.02em;
   --tracking-wide: 0.02em;
+  --tracking-label: 0.12em; /* uppercase mono micro-labels */
 
   /* ---- Space ------------------------------------------------------------ */
   --space-3xs: 0.25rem;
@@ -101,22 +133,27 @@
   --measure: 68ch;
   --shell-max: 1320px;
 
-  /* ---- Radii ------------------------------------------------------------ */
-  --radius-xs: 4px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  /* ---- Radii: three shapes only ------------------------------------------ */
+  /* control (inputs, small buttons) · card · pill (buttons, chips, verdicts).
+   * The in-between names stay as aliases so older rules resolve to one of the
+   * three rather than inventing a fourth. */
+  --radius-control: 12px;
+  --radius-card: 20px;
   --radius-pill: 999px;
+  --radius-xs: 6px;
+  --radius-sm: var(--radius-control);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-card);
+  --radius-xl: var(--radius-card);
 
-  /* ---- Elevation -------------------------------------------------------- */
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.24);
-  --shadow-md: 0 2px 8px rgb(0 0 0 / 0.28);
-  --shadow-lg: 0 8px 24px rgb(0 0 0 / 0.36);
+  /* ---- Elevation: one soft shadow, plus a lifted one for sheets ---------- */
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.32);
+  --shadow-md: 0 4px 14px rgb(0 0 0 / 0.32);
+  --shadow-lg: 0 14px 36px rgb(0 0 0 / 0.42);
   --shadow-glow: 0 0 0 1px var(--line-strong);
   --ring: 0 0 0 2px var(--brand);
 
-  /* ---- Motion ----------------------------------------------------------- */
+  /* ---- Motion: one curve, three durations -------------------------------- */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
@@ -135,69 +172,93 @@
   --z-sheet: 60;
   --z-toast: 80;
   --z-modal: 90;
+
+  /* ---- Hero card --------------------------------------------------------- */
+  /* The one dark, high-emphasis card per screen: the scan call-to-action, the
+   * verdict. Same in both themes so the primary moment always looks the same.
+   * Hero-* tones are the verdict hues retuned for a dark ground. */
+  --hero-bg: #2b2321;
+  --hero-fg: #f6eee6;
+  --hero-muted: rgb(246 238 230 / 0.74);
+  --hero-line: rgb(246 238 230 / 0.16);
+  --hero-good: #8fddb2;
+  --hero-caution: #f3be88;
+  --hero-avoid: #f7afa8;
+
+  /* ---- Capture surface --------------------------------------------------- */
+  /* The camera is the one place that is dark in BOTH themes: a photograph reads
+   * truest against a dark ground. Used by the shared capture component only. */
+  --capture-bg: #0d0b0a;
+  --capture-fg: #f2eae1;
+  --capture-muted: rgb(242 234 225 / 0.62);
+  --capture-line: rgb(242 234 225 / 0.18);
 }
 
-/* Light theme. Not an inversion: the greens are darkened for AA contrast on
- * white, and the macro hues are deepened for the same reason. Surfaces get a
- * faint warm cast so a food photo doesn't look like it is floating in a void. */
+/* Light theme — the primary read. Cream paper, brown-black ink. Greens, verdicts
+ * and macro hues are deepened so each passes AA on cream and on white cards. */
 :root[data-theme="light"] {
   color-scheme: light;
 
   --brand-rgb: 31 110 74;
   --brand-deep: #18573a;
-  --brand-ink: #fbfaf7;
+  --brand-ink: #fbf6f1;
   --brand-soft: rgb(var(--brand-rgb) / 0.1);
-  --brand-line: rgb(var(--brand-rgb) / 0.24);
+  --brand-line: rgb(var(--brand-rgb) / 0.26);
 
-  --accent-rgb: 184 120 20;
+  --accent-rgb: 163 75 82;
 
-  --protein-rgb: 20 126 168;
-  --carbs-rgb: 184 114 14;
-  --fat-rgb: 188 58 124;
-  --fiber-rgb: 92 138 22;
-
-  --ok: #1f6e4a;
-  --warn-rgb: 176 106 14;
-  --danger-rgb: 186 48 48;
+  --good-rgb: 30 107 71;
+  --caution-rgb: 141 73 10;
+  --avoid-rgb: 163 43 43;
+  --good-soft: rgb(var(--good-rgb) / 0.12);
+  --caution-soft: rgb(var(--caution-rgb) / 0.13);
+  --avoid-soft: rgb(var(--avoid-rgb) / 0.11);
   --info: #4f46b8;
 
-  --bg: #f6f4ef;
-  --bg-tint: #efece5;
-  --surface-1: #fbfaf7;
-  --surface-2: #f1eee7;
-  --surface-3: #e7e3da;
-  --surface-glass: #fbfaf7;
-  --surface-raised: rgb(28 29 27 / 0.03);
+  --protein-rgb: 27 108 143;
+  --carbs-rgb: 201 162 39;
+  --fat-rgb: 165 50 111;
+  --fiber-rgb: 77 122 18;
 
-  --line: rgb(28 29 27 / 0.09);
-  --line-strong: rgb(28 29 27 / 0.18);
+  --bg: #f6eee6;
+  --bg-tint: #efe5db;
+  --surface-1: #fbf6f1;
+  --surface-2: #f0e6db;
+  --surface-3: #e5d8ca;
+  --surface-glass: #fbf6f1;
+  --surface-raised: rgb(56 45 43 / 0.04);
 
-  --text: #1c1e1c;
-  --text-muted: #595c57;
-  --text-faint: #7d807a;
-  --text-inverse: #fbfaf7;
+  --line: rgb(56 45 43 / 0.11);
+  --line-strong: rgb(56 45 43 / 0.22);
 
-  --shadow-sm: 0 1px 2px rgb(28 29 27 / 0.05);
-  --shadow-md: 0 2px 8px rgb(28 29 27 / 0.08);
-  --shadow-lg: 0 8px 24px rgb(28 29 27 / 0.12);
+  --text: #382d2b;
+  --text-muted: #675c58;
+  --text-faint: #6b605c;
+  --text-inverse: #fbf6f1;
+
+  --shadow-sm: 0 1px 2px rgb(56 45 43 / 0.06);
+  --shadow-md: 0 4px 14px rgb(56 45 43 / 0.09);
+  --shadow-lg: 0 14px 36px rgb(56 45 43 / 0.14);
   --shadow-glow: 0 0 0 1px var(--line-strong);
+
+  --hero-bg: #2e2422;
 }
 
 /* Users who ask the OS for more contrast get harder lines and brighter text
  * rather than the low-contrast glass aesthetic. */
 @media (prefers-contrast: more) {
   :root {
-    --line: rgb(255 255 255 / 0.24);
-    --line-strong: rgb(255 255 255 / 0.42);
-    --text-muted: #c2d6cb;
-    --text-faint: #a3b8ad;
+    --line: rgb(255 255 255 / 0.26);
+    --line-strong: rgb(255 255 255 / 0.46);
+    --text-muted: #d6cdc4;
+    --text-faint: #c0b6ad;
     --surface-glass: var(--surface-2);
   }
   :root[data-theme="light"] {
-    --line: rgb(9 40 26 / 0.3);
-    --line-strong: rgb(9 40 26 / 0.5);
-    --text-muted: #29453a;
-    --text-faint: #3d5a4d;
+    --line: rgb(56 45 43 / 0.34);
+    --line-strong: rgb(56 45 43 / 0.56);
+    --text-muted: #3f3532;
+    --text-faint: #4d4340;
     --surface-glass: #ffffff;
   }
 }

@@ -3,21 +3,23 @@
 }
 
 .label-consumer .lr-report {
-  --lr-ink: #182d24;
-  --lr-muted: #50645a;
-  --lr-accent: #145e3e;
-  --lr-border: #d9e3da;
-  --lr-surface: #fff;
-  --lr-soft: #f0f6f0;
-  --lr-track: #dce7de;
-  --lr-hero: #123e30;
-  --lr-hero-text: #f8fcf8;
-  --lr-hero-muted: #d2e6da;
-  --lr-good: #176243;
-  --lr-caution: #81500b;
-  --lr-danger: #942e2f;
-  --lr-caution-bg: #fff5e1;
-  --lr-danger-bg: #fff0ef;
+  /* --lr-* are aliases of the shared tokens, kept so existing selectors resolve.
+   * They define NO colour of their own; change the palette in tokens.css. */
+  --lr-ink: var(--text);
+  --lr-muted: var(--text-muted);
+  --lr-accent: var(--brand);
+  --lr-border: var(--line);
+  --lr-surface: var(--surface-1);
+  --lr-soft: var(--surface-2);
+  --lr-track: var(--surface-3);
+  --lr-hero: var(--hero-bg);
+  --lr-hero-text: var(--hero-fg);
+  --lr-hero-muted: var(--hero-muted);
+  --lr-good: var(--good);
+  --lr-caution: var(--caution);
+  --lr-danger: var(--avoid);
+  --lr-caution-bg: var(--caution-soft);
+  --lr-danger-bg: var(--avoid-soft);
   --lr-line-height: 1.5;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -28,23 +30,6 @@
   overflow-wrap: anywhere;
 }
 
-:root:not([data-theme="light"]) .label-consumer .lr-report {
-  --lr-ink: #e8f0e9;
-  --lr-muted: #b3c6ba;
-  --lr-accent: #9cddba;
-  --lr-border: #354840;
-  --lr-surface: #19241f;
-  --lr-soft: #23362d;
-  --lr-track: #3d5147;
-  --lr-hero: #173c2f;
-  --lr-hero-text: #f2fbf4;
-  --lr-hero-muted: #c5dfd1;
-  --lr-good: #a2dfb8;
-  --lr-caution: #ffcc8d;
-  --lr-danger: #ffc2bc;
-  --lr-caution-bg: #392d1f;
-  --lr-danger-bg: #3d2829;
-}
 
 .lr-report > *,
 .lr-section-head > *,
@@ -105,9 +90,9 @@
 .lr-product .lr-product-name h1 {
   margin: 0;
   font-size: clamp(1.35rem, 3.8vw, 2.5rem);
-  font-weight: 750;
-  line-height: 1.06;
-  letter-spacing: -.045em;
+  font-weight: 420;
+  line-height: 1.1;
+  letter-spacing: -.022em;
   text-wrap: pretty;
 }
 .lr-brand {
@@ -173,7 +158,7 @@
   border-color: var(--lr-border);
   color: var(--lr-accent);
   background: var(--lr-surface);
-  box-shadow: 0 6px 22px rgb(19 39 28 / .15);
+  box-shadow: var(--shadow-md);
 }
 .lr-notice { display: flex; gap: 8px; align-items: center; color: var(--lr-good); font-size: .875rem; }
 
@@ -184,23 +169,34 @@
   gap: clamp(16px, 4vw, 48px);
   min-height: 0;
   padding: clamp(20px, 4vw, 36px) clamp(20px, 6vw, 56px);
-  border: 1px solid rgb(154 211 183 / .17);
+  border: 1px solid var(--hero-line);
   border-radius: 24px;
   background: var(--lr-hero);
   color: var(--lr-hero-text);
-  box-shadow: 0 4px 12px rgb(16 48 35 / .11);
-  --lr-ring: #b6e3c3;
+  box-shadow: var(--shadow-md);
+  --lr-ring: var(--hero-good);
 }
-.label-consumer .lr-report .lr-verdict[data-tone="warn"] { --lr-ring: #ffcb81; }
-.label-consumer .lr-report .lr-verdict[data-tone="danger"] { --lr-ring: #ffa997; }
+.label-consumer .lr-report .lr-verdict[data-tone="warn"] { --lr-ring: var(--hero-caution); }
+.label-consumer .lr-report .lr-verdict[data-tone="danger"] { --lr-ring: var(--hero-avoid); }
 .lr-verdict:focus-within { isolation: isolate; }
 .lr-verdict .lr-score-label { color: var(--lr-hero-muted); font-size: .8125rem; font-weight: 650; }
+/* The shared .verdict pill, retinted for the dark hero surface. */
+.lr-verdict .verdict {
+  --v: var(--hero-good);
+  --v-soft: transparent;
+  --v-line: currentColor;
+  margin-bottom: 8px;
+}
+.lr-verdict[data-tone="warn"] .verdict { --v: var(--hero-caution); }
+.lr-verdict[data-tone="danger"] .verdict { --v: var(--hero-avoid); }
 .lr-verdict .lr-verdict-copy h2 {
   margin: 5px 0 5px;
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
   font-size: clamp(1.55rem, 4vw, 2.55rem);
-  font-weight: 750;
+  font-weight: 420;
   line-height: 1.08;
-  letter-spacing: -.039em;
+  letter-spacing: -.022em;
   text-wrap: balance;
 }
 .lr-score-reason { font-size: clamp(.94rem, 1.8vw, 1.15rem); font-weight: 700; }
@@ -220,7 +216,7 @@
 }
 .lr-ring svg { display: block; transform: rotate(-90deg); }
 .lr-ring svg circle { fill: none; stroke-width: 9; }
-.lr-ring-track { stroke: rgb(223 250 231 / .20); }
+.lr-ring-track { stroke: rgb(246 238 230 / .20); }
 .lr-ring-fill {
   stroke: var(--lr-ring);
   stroke-dasharray: var(--ring-progress) 100;
@@ -246,10 +242,10 @@
   place-items: center;
   width: clamp(70px, 12vw, 112px);
   aspect-ratio: 1;
-  border: 1px solid rgb(223 250 231 / .25);
+  border: 1px solid rgb(246 238 230 / .25);
   border-radius: 22%;
   color: var(--lr-hero-muted);
-  background: rgb(223 250 231 / .08);
+  background: rgb(246 238 230 / .08);
 }
 
 .lr-panel, .lr-personal:not(.lr-personal-empty) {
@@ -257,7 +253,7 @@
   border: 1px solid var(--lr-border);
   border-radius: 20px;
   background: var(--lr-surface);
-  box-shadow: 0 1px 3px rgb(17 45 29 / .045);
+  box-shadow: var(--shadow-sm);
 }
 .lr-section-title {
   display: flex;
@@ -535,8 +531,8 @@ ul.lr-evidence-list, ol.lr-evidence-list, .lr-evidence-list ul { padding-inline-
 .lr-table td:nth-child(2) { white-space: nowrap; }
 .lr-table thead { color: var(--lr-muted); }
 .lr-actions { display: flex; justify-content: flex-end; padding-bottom: env(safe-area-inset-bottom); }
-.lr-report .lr-primary, .lr-report .lr-chat form > .btn { background: #16583c; color: #fff; border-color: #16583c; }
-.lr-report .lr-primary:hover, .lr-report .lr-chat form > .btn:hover:not(:disabled) { background: #10452f; }
+.lr-report .lr-primary, .lr-report .lr-chat form > .btn { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.lr-report .lr-primary:hover, .lr-report .lr-chat form > .btn:hover:not(:disabled) { background: var(--brand-deep); }
 
 .lr-dialog {
   width: min(calc(100% - 32px), 640px);
@@ -550,7 +546,7 @@ ul.lr-evidence-list, ol.lr-evidence-list, .lr-evidence-list ul { padding-inline-
   border: 1px solid var(--lr-border);
   border-radius: 22px;
 }
-.lr-dialog::backdrop { background: rgb(7 22 15 / .66); }
+.lr-dialog::backdrop { background: rgb(21 18 17 / .66); }
 .lr-dialog[open] { animation: lr-sheet-enter 200ms ease-out; }
 @keyframes lr-sheet-enter { from { opacity: .6; transform: translateY(12px); } }
 .lr-dialog-body { display: grid; gap: 12px; padding: 20px; }

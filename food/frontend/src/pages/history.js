@@ -110,7 +110,7 @@ function header(date) {
       "div",
       {},
       el("span", { class: "eyebrow", text: date ? "Filtered" : "Every meal you've logged" }),
-      el("h1", { style: { fontSize: "var(--step-3)" }, text: date ? dayFull(date) : "History" })
+      el("h1", { text: date ? dayFull(date) : "History" })
     ),
     el(
       "div",
@@ -172,7 +172,7 @@ function mealCard(meal) {
         ? el(
             "span",
             { class: "mealcard__flag" },
-            el("span", { class: "chip chip--warn", text: "Unsure" })
+            el("span", { class: "verdict", "data-tone": "caution", text: "To review" })
           )
         : null
     ),

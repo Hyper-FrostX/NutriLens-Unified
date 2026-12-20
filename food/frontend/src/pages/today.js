@@ -64,7 +64,7 @@ function header() {
       "div",
       {},
       el("span", { class: "eyebrow", text: dayFull(new Date().toISOString().slice(0, 10)) }),
-      el("h1", { style: { fontSize: "var(--step-3)" }, text: isGuest() ? `Good ${part.toLowerCase()}` : `Good ${part.toLowerCase()}, ${displayName()}` })
+      el("h1", { text: isGuest() ? `Good ${part.toLowerCase()}` : `Good ${part.toLowerCase()}, ${displayName()}` })
     ),
     el(
       "a",

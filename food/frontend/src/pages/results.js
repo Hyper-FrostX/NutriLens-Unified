@@ -14,6 +14,7 @@ import { api, ApiError } from "../api.js";
 import { navigate } from "../router.js";
 import { state, setMeal, ensureCatalog, isGuest, preference } from "../store.js";
 import { backLink } from "../components/shell.js";
+import { mealVerdict } from "../verdict.js";
 import { confirmAction, openSheet, toastError, toastOk } from "../toast.js";
 
 export default async function results({ params }) {
@@ -149,6 +150,10 @@ function render(page, meal, { fromHistory }) {
     list.appendChild(node);
   });
 
+  /* ----------------------------------------------------------------- Verdict */
+
+  const verdict = mealVerdict(meal);
+
   /* ------------------------------------------------------------------ Header */
 
   const head = el(
@@ -161,6 +166,7 @@ function render(page, meal, { fromHistory }) {
       el(
         "div",
         { class: "row row--tight" },
+        el("span", { class: "verdict", "data-tone": verdict.tone, text: verdict.label }),
         el("span", { class: "chip", "data-tip": new Date(meal.captured_at).toLocaleString() }, icon("clock", { size: 13 }), el("span", { text: when(meal.captured_at) })),
         meal.engine
           ? el("span", {
@@ -187,6 +193,15 @@ function render(page, meal, { fromHistory }) {
   const totalsCard = el(
     "div",
     { class: "card card--pad-lg results__totals" },
+    items.length === 0
+      ? null
+      : el(
+          "p",
+          { class: "totals__summary" },
+          "This plate comes to about ",
+          el("strong", { text: `${grams(totals.calories)} kcal` }),
+          ` — ${grams(totals.protein_g)} g protein, ${grams(totals.carbs_g)} g carbs and ${grams(totals.fat_g)} g fat across ${items.length} item${items.length === 1 ? "" : "s"}.`
+        ),
     el(
       "div",
       { class: "totals" },
@@ -287,6 +302,7 @@ function render(page, meal, { fromHistory }) {
   mount(
     page,
     head,
+    totalsCard,
     warningPanel(meal.warnings),
     lowBanner,
     el(
@@ -296,7 +312,6 @@ function render(page, meal, { fromHistory }) {
       el(
         "div",
         { class: "stack stack--sm results__details" },
-        totalsCard,
         el(
           "section",
           { class: "section" },

@@ -151,7 +151,7 @@ export default function analyzing() {
       el(
         "div",
         { class: "center stack stack--sm" },
-        el("h1", { style: { fontSize: "var(--step-2)" }, text: phase.title }),
+        el("h1", { text: phase.title }),
         el("p", {
           class: "muted small",
           style: { maxWidth: "44ch" },

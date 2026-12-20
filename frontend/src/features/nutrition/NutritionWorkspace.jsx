@@ -7,7 +7,6 @@ import { openCamera } from "../../../../food/frontend/src/camera.js";
 import ProductQuestionAnswer from "./ProductQuestionAnswer";
 import { buildProductQuestionContext } from "./productQuestionContext";
 import { revokeInactiveImagePreviewUrls } from "../../components/imagePreviewUrls.js";
-import Icon from "../../components/ui/Icon";
 import Button from "../../components/ui/Button";
 import {
   getApiErrorMessage, hasNutritionPanelConflict, isAcceptedImage, packagingDetailLabels, prepareReviewData,
@@ -462,10 +461,11 @@ export default function NutritionWorkspace({
             onAuthExpired={onAuthExpired} localOnly resultMode suggestions={suggestions} disabled={preferencesChanged} />} />
       ) : (
         <>
-          <header className="label-upload-header stack stack--xs">
-            <span className="label-upload-mark"><Icon name="scan" size={27} /></span>
-            <h1 ref={uploadTitleRef} tabIndex={-1}>Scan a food label</h1>
-            <p className="muted">Understand the nutrition, allergens and ingredients on a food package.</p>
+          <header className="hero">
+            <h1 ref={uploadTitleRef} tabIndex={-1} className="hero__title">
+              What's in this <span className="hero__accent">package?</span>
+            </h1>
+            <p className="hero__lede">Photograph a food label and see the nutrition, allergens and ingredients explained, including what each one means for you.</p>
           </header>
           {preferencesPanel}
           {currentReport && <Button variant="ghost" size="sm" disabled={isBusy} onClick={() => setShowUpload(false)}>Back to results</Button>}
