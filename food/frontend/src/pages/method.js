@@ -49,7 +49,7 @@ export default function method() {
       el("p", { class: "small muted", text: "Photo estimates are approximate. A clear photo, the whole plate in frame, and the real plate width give the best result. Manual entries use the weight you provide." })
     ),
     health
-      ? el("p", { class: "xsmall faint", text: health.engine === "full" ? "Trained models are available for this installation." : "This installation uses the built-in estimator; treat photo labels as a starting point." })
+      ? el("p", { class: "xsmall faint", text: trainedModelsAvailable(health) ? "The trained food detector and classifier are available; portion weight is still a photo-based estimate." : "This installation uses the built-in estimator; treat photo labels as a starting point." })
       : null,
     el("a", { href: "/", class: "btn btn--primary", style: { alignSelf: "flex-start" } }, icon("camera", { size: 16 }), el("span", { text: "Analyse a meal" }))
   );
@@ -347,30 +347,39 @@ function accuracyCard() {
 
 /* ------------------------------------------------------------------ Engine */
 
+function trainedModelsAvailable(health) {
+  return Boolean(
+    health.models?.detection?.ready &&
+      health.models?.classification?.trained_model
+  );
+}
+
 function engineCard(health) {
   if (!health) return null;
-  const full = health.engine === "full";
+  const trained = trainedModelsAvailable(health);
+  const detection = health.models?.detection?.backend || "food detector";
+  const classification = health.models?.classification?.architecture || "trained classifier";
 
   return el(
     "section",
-    { class: full ? "panel panel--info" : "panel panel--warn" },
+    { class: trained ? "panel panel--info" : "panel panel--warn" },
     el(
       "div",
       { class: "row row--tight", style: { marginBottom: "0.35rem" } },
-      icon(full ? "check" : "alert", { size: 16 }),
-      el("strong", { text: full ? "This instance runs trained weights" : "This instance runs the built-in estimator" })
+      icon(trained ? "check" : "alert", { size: 16 }),
+      el("strong", { text: trained ? "Trained detector and classifier available" : "This instance runs the built-in estimator" })
     ),
     el("p", {
       class: "small muted",
-      text: full
-        ? "Detection, depth and classification are all served by their trained models, so the accuracy bands above apply as written."
+      text: trained
+        ? "Detection uses " + detection + "; dish labels use " + classification + ". Portion weights still come from photo-based shape estimates, and nutrition uses the selected reference row. Check each item and portion before relying on the meal total."
         : "No trained checkpoints are installed, so detection falls back to a plate-aware segmenter, depth to a distance-transform dome, and classification to a colour and texture signature. The geometry and the nutrition tables are unchanged; treat the dish names as a starting point and correct them where they are wrong.",
     }),
     el(
       "div",
       { class: "row row--tight" },
       Object.entries(health.models || {}).map(([key, info]) =>
-        el("span", { class: "chip", text: `${key}: ${info.backend}` })
+        el("span", { class: "chip", text: key + ": " + info.backend })
       )
     )
   );

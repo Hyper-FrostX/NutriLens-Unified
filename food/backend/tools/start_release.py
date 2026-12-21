@@ -1,6 +1,7 @@
 """Run an isolated, offline NutriAI review instance on loopback."""
 
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import secrets
@@ -12,7 +13,8 @@ from verify_model_integrity import BACKEND, MANIFEST, MODEL_DIR, verify
 
 
 def configure(profile, device, state_directory=None, *, model_dir=MODEL_DIR,
-              manifest=MANIFEST, serve_frontend=True):
+              manifest=MANIFEST, serve_frontend=True, detector_weights=None,
+              detector_sha256=None):
     models = verify(model_dir, manifest)
     project = BACKEND.parent
     for asset in ("frontend/index.html", "frontend/src/main.js", "frontend/src/styles/base.css",
@@ -29,10 +31,22 @@ def configure(profile, device, state_directory=None, *, model_dir=MODEL_DIR,
         pass
     classifier = "original-classifier" if profile in ("original", "rollback") else "expanded-classifier"
     detector = "generic-detector" if profile == "rollback" else "food-region-detector"
+    detector_path = models[detector]
+    if profile == "pilot-experimental":
+        if detector_weights is None or not detector_sha256:
+            raise ValueError("The pilot-experimental profile requires detector weights and their expected SHA-256.")
+        detector_path = Path(detector_weights).resolve()
+        if not detector_path.is_file():
+            raise ValueError(f"Experimental detector checkpoint is missing: {detector_path}")
+        digest = hashlib.sha256(detector_path.read_bytes()).hexdigest()
+        if digest != detector_sha256.strip().lower():
+            raise ValueError("Experimental detector checkpoint SHA-256 does not match the supplied value.")
+    elif detector_weights is not None or detector_sha256 is not None:
+        raise ValueError("Experimental detector arguments require --profile pilot-experimental.")
     os.environ.update(
         NUTRIAI_DEVICE=device, PYTORCH_ENABLE_MPS_FALLBACK="1",
         CLASSIFIER_CHECKPOINT=str(models[classifier]), CLASSIFIER_URL="",
-        CLASSIFIER_ENGINE="efficientnet", YOLO_WEIGHTS=str(models[detector]),
+        CLASSIFIER_ENGINE="efficientnet", YOLO_WEIGHTS=str(detector_path),
         YOLO_FOOD_REGION="false" if profile == "rollback" else "true",
         ENABLE_TORCH_MODELS="true", REQUIRE_RELEASE_MODELS="true",
         ENABLE_MIDAS="false", ENABLE_CALORIECLIP="false", ENABLE_SEGMENTATION="false",
@@ -54,8 +68,10 @@ def configure(profile, device, state_directory=None, *, model_dir=MODEL_DIR,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=("default", "expanded", "original", "rollback"), default="default")
+    parser.add_argument("--profile", choices=("default", "expanded", "original", "rollback", "pilot-experimental"), default="default")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto")
+    parser.add_argument("--detector-weights", type=Path)
+    parser.add_argument("--detector-sha256")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--state-dir", type=Path)
     parser.add_argument("--model-dir", type=Path, default=MODEL_DIR)
@@ -66,7 +82,9 @@ def main():
     try:
         configure(args.profile, args.device, args.state_dir,
                   model_dir=args.model_dir, manifest=args.manifest,
-                  serve_frontend=args.control_port is None)
+                  serve_frontend=args.control_port is None,
+                  detector_weights=args.detector_weights,
+                  detector_sha256=args.detector_sha256)
         import torch
         import uvicorn
     except (ImportError, OSError, ValueError) as exc:

@@ -81,13 +81,21 @@ class TestFoodDetector(unittest.TestCase):
         box = SimpleNamespace(cls=np.array([0]), xyxy=np.array([[3, 4, 31, 36]]), conf=np.array([0.7]))
         result = SimpleNamespace(names={0: "item"}, boxes=[box])
         image = SimpleNamespace(image=np.zeros((40, 40, 3), dtype=np.uint8))
-        model = SimpleNamespace(predict=lambda *args, **kwargs: [result])
+        calls = []
+
+        def predict(*args, **kwargs):
+            calls.append(kwargs)
+            return [result]
+
+        model = SimpleNamespace(predict=predict)
         generic = FoodDetector(food_region=False)
         dedicated = FoodDetector(food_region=True)
         generic._model = dedicated._model = model
 
         self.assertEqual(generic._detect_yolo(image), [])
         self.assertEqual([detection.label for detection in dedicated._detect_yolo(image)], ["food"])
+        self.assertEqual(calls[-1]["conf"], 0.25)
+        self.assertEqual(calls[-1]["iou"], 0.5)
 
 
 if __name__ == "__main__":

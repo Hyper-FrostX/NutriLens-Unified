@@ -515,7 +515,6 @@ function sampleStrip(choose) {
  *  A portion estimate from a single photo is ±20–25%, and a user who learns
  *  that from the first screen trusts the numbers they do get. */
 function accuracyNote() {
-  const engine = state.health?.engine;
   return el(
     "div",
     { class: "panel panel--info" },
@@ -527,11 +526,7 @@ function accuracyNote() {
     ),
     el("p", {
       class: "small muted",
-      text:
-        "Portion weight from a single photo lands within about 20–25% of the truth for plated food, and worse for anything stacked or in an opaque container. Every item shows how its weight was reached, and you can correct any of them — a correction is remembered for that meal." +
-        (engine && engine !== "full"
-          ? " This instance is running the built-in estimator rather than trained weights, so treat the labels as a starting point."
-          : ""),
+      text: "Portion weight is an estimate from the photo and can be less reliable for stacked food or opaque containers. Each item shows how its weight was reached. Check the detected foods and portions before calculating nutrition.",
     })
   );
 }

@@ -46,8 +46,12 @@ def build_parser():
                         help="Allow explicit AI scans with existing Gemini credentials in verification state.")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"),
                         default=os.environ.get("FOOD_DEVICE") or "auto")
-    parser.add_argument("--profile", choices=("default", "expanded", "original", "rollback"),
+    parser.add_argument("--profile", choices=("default", "expanded", "original", "rollback", "pilot-experimental"),
                         default=os.environ.get("FOOD_MODEL_PROFILE") or "default")
+    parser.add_argument("--detector-weights", type=Path,
+                        help="Experimental detector checkpoint; requires --profile pilot-experimental and --detector-sha256.")
+    parser.add_argument("--detector-sha256",
+                        help="Expected SHA-256 for the experimental detector checkpoint.")
     return parser
 
 
@@ -262,6 +266,10 @@ def start_food(state, args, environment):
         "--device", args.device, "--profile", args.profile,
         "--control-port", str(control.getsockname()[1]), "--public-port", str(args.port),
     ]
+    if args.detector_weights is not None:
+        command.extend(["--detector-weights", str(args.detector_weights.resolve())])
+    if args.detector_sha256 is not None:
+        command.extend(["--detector-sha256", args.detector_sha256])
     if os.environ.get("FOOD_MODEL_DIR"):
         command.extend(["--model-dir", str(project_path(os.environ["FOOD_MODEL_DIR"]))])
     if os.environ.get("FOOD_MODEL_MANIFEST"):
@@ -352,8 +360,13 @@ def main():
         parser.error("Port must be between 1 and 65535.")
     if args.allow_gemini_scan and not args.verification_state:
         parser.error("--allow-gemini-scan requires --verification-state.")
-    if args.device not in ("auto", "cpu", "cuda", "mps") or args.profile not in ("default", "expanded", "original", "rollback"):
+    if args.device not in ("auto", "cpu", "cuda", "mps") or args.profile not in ("default", "expanded", "original", "rollback", "pilot-experimental"):
         parser.error("Check FOOD_DEVICE and FOOD_MODEL_PROFILE in .env.")
+    if args.profile == "pilot-experimental":
+        if args.detector_weights is None or not args.detector_sha256:
+            parser.error("The pilot-experimental profile requires --detector-weights and --detector-sha256.")
+    elif args.detector_weights is not None or args.detector_sha256 is not None:
+        parser.error("Experimental detector options require --profile pilot-experimental.")
 
     os.environ["LABELLENS_PORT"] = str(args.port)
     frontend = FRONTEND / "dist"

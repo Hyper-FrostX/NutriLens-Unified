@@ -469,6 +469,7 @@ class FoodDetector:
                     np.asarray(prepared.image),
                     verbose=False,
                     conf=0.25,
+                    iou=0.5,
                     imgsz=640,
                     device=self.device,
                 )

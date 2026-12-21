@@ -106,7 +106,13 @@ def test_food_subprocess_uses_state_bound_to_runtime(tmp_path, monkeypatch):
 
     process, _url, control = runtime_launch.start_food(
         tmp_path,
-        Namespace(port=8000, device="cpu", profile="default"),
+        Namespace(
+            port=8000,
+            device="cpu",
+            profile="default",
+            detector_weights=None,
+            detector_sha256=None,
+        ),
         {},
     )
     try:
