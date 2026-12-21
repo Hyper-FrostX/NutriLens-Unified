@@ -1,27 +1,16 @@
 @scope (.label-app) {
-  :scope {
-    --brand: var(--workspace-primary);
-    --brand-soft: var(--workspace-accent);
-    --brand-ink: var(--workspace-card);
-    --brand-line: var(--workspace-line);
-    --surface-1: var(--workspace-card);
-    --surface-2: var(--workspace-bg);
-    --line: var(--workspace-line);
-    --text: var(--workspace-ink);
-    --radius-lg: var(--workspace-radius);
-    color: var(--text);
-  }
+  :scope { color: var(--text); }
 
   .label-consumer .card {
-    border-color: transparent;
-    border-radius: var(--workspace-radius);
-    box-shadow: var(--workspace-shadow);
+    border-color: var(--line);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-sm);
   }
 
   .label-consumer .btn { min-height: 44px; }
 
   .label-consumer {
-    max-width: 940px;
+    max-width: 720px;
     margin-inline: auto;
     scroll-margin-top: calc(var(--topbar-h) + 1rem);
   }
@@ -64,46 +53,7 @@
   .label-pref-chip[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
   
 
-  .label-upload-header h1 {
-    font-size: var(--step-4);
-    letter-spacing: -.04em;
-    line-height: 1.1;
-    overflow-wrap: anywhere;
-  }
-
-  .label-upload-header {
-    align-items: center;
-    text-align: center;
-    padding-block: clamp(.75rem, 3vw, 2.5rem) .25rem;
-  }
-
-  .label-upload-mark {
-    display: grid;
-    place-items: center;
-    width: 58px;
-    height: 58px;
-    margin-bottom: .75rem;
-    border-radius: 18px;
-    color: var(--brand);
-    background: var(--brand-soft);
-  }
-
-  .label-upload {
-    width: min(100%, 720px);
-    margin-inline: auto;
-  }
-
-  .label-upload .dropzone {
-    gap: .6rem;
-    background: var(--surface-2);
-    border-color: var(--line-strong);
-    cursor: auto;
-  }
-
-  .label-upload .dropzone:hover { transform: none; }
-  .label-upload .dropzone.is-over { background: var(--brand-soft); }
-  .label-upload .dropzone__icon { background: var(--brand-soft); color: var(--brand); }
-  .label-upload .dropzone .btn { margin-block: .35rem; }
+  .label-upload { width: 100%; }
   .label-scan-progress { color: var(--brand); text-align: center; }
 
   .label-upload-disclosure {
@@ -337,7 +287,7 @@
       max-width: 100%;
       max-height: 94dvh;
       margin: auto 0 0;
-      border-radius: var(--workspace-radius) var(--workspace-radius) 0 0;
+      border-radius: var(--radius-card) var(--radius-card) 0 0;
     }
     .label-edit-form { max-height: 94dvh; }
     .label-edit-footer { padding-bottom: max(.85rem, env(safe-area-inset-bottom)); }

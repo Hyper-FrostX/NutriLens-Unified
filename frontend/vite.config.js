@@ -12,7 +12,7 @@ function offlineAppShell() {
     apply: "build",
     async generateBundle(_, bundle) {
       const assets = Object.keys(bundle)
-        .filter((name) => name.startsWith("assets/") && /\.(?:js|css)$/.test(name))
+        .filter((name) => name.startsWith("assets/") && /\.(?:js|css|woff2)$/.test(name))
         .sort()
         .map((name) => "/" + name);
       const [worker, manifest, html] = await Promise.all(

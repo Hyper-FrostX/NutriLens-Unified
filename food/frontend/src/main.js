@@ -29,6 +29,7 @@ export function startFoodApp({ mountLabel } = {}) {
   const slots = mountLabel ? {
     account: el("div", { id: "label-account", "data-label-ui": "" }),
     sidebar: el("nav", { class: "sidebar__nav label-nav", "aria-label": "Label Scanning", "data-label-ui": "" }),
+    tabs: el("nav", { class: "tabbar", "aria-label": "Label Scanning sections", "data-label-ui": "" }),
   } : null;
 
   if (slots) {
@@ -37,7 +38,7 @@ export function startFoodApp({ mountLabel } = {}) {
   }
   const navigation = sidebar(slots);
   const header = topbar(slots);
-  mount(app, ...a11yLayer(), navigation, header, outlet, slots ? null : tabbar());
+  mount(app, ...a11yLayer(), navigation, header, outlet, tabbar(slots), slots ? slots.tabs : null);
   if (slots) slots.closeDrawer = bindDrawer(app, navigation, header, outlet);
 
   let labelMounted = false;

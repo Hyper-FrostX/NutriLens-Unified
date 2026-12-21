@@ -1,0 +1,122 @@
+/* Shared design-system components used by BOTH Food Scan and Label Scanning.
+ *
+ * Anything that appears in more than one module is defined here, once. Module
+ * stylesheets may compose these but must not redefine them. Colours come only
+ * from tokens.css. */
+
+/* ---- Verdict ---------------------------------------------------------------
+ * The one status language: Good / Caution / Avoid. Always an icon + a word, never
+ * colour alone. Use data-tone="good|caution|avoid".
+ *   <span class="verdict" data-tone="good">Good</span>                        */
+
+.verdict {
+  --v: var(--text-muted);
+  --v-soft: var(--surface-2);
+  --v-line: var(--line-strong);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.65rem 0.18rem 0.5rem;
+  border: 1px solid var(--v-line);
+  border-radius: var(--radius-pill);
+  background: var(--v-soft);
+  color: var(--v);
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.verdict::before {
+  content: "";
+  width: 0.95em;
+  height: 0.95em;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--v-glyph) center / contain no-repeat;
+  mask: var(--v-glyph) center / contain no-repeat;
+}
+
+.verdict[data-tone="good"] {
+  --v: var(--good);
+  --v-soft: var(--good-soft);
+  --v-line: var(--good-line);
+  /* check */
+  --v-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' d='M3 8.5l3.2 3.2L13 4.8'/%3E%3C/svg%3E");
+}
+
+.verdict[data-tone="caution"] {
+  --v: var(--caution);
+  --v-soft: var(--caution-soft);
+  --v-line: var(--caution-line);
+  /* exclamation */
+  --v-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' d='M8 3v6.2'/%3E%3Ccircle cx='8' cy='12.4' r='1.4' fill='black'/%3E%3C/svg%3E");
+}
+
+.verdict[data-tone="avoid"] {
+  --v: var(--avoid);
+  --v-soft: var(--avoid-soft);
+  --v-line: var(--avoid-line);
+  /* cross */
+  --v-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' d='M4 4l8 8M12 4l-8 8'/%3E%3C/svg%3E");
+}
+
+.verdict[data-tone="neutral"] { --v-glyph: none; }
+.verdict[data-tone="neutral"]::before { display: none; }
+
+/* ---- Primitives that existed only in the Label Scanning copy ---------------- */
+
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 640ms linear infinite;
+  flex: none;
+}
+
+.chip--select.selected {
+  background: var(--brand-soft);
+  border-color: var(--brand-line);
+  color: var(--brand);
+}
+
+.segmented__btn--brand[aria-pressed="true"] {
+  background: var(--brand-soft);
+  color: var(--brand);
+  box-shadow: 0 0 0 1px var(--brand-line);
+}
+
+/* ---- Cards: one surface, one border, one soft shadow ------------------------ */
+
+.card {
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---- Numbers worth reading at a glance use the display face ----------------- */
+
+.stat--hero .stat__value {
+  font-family: var(--font-display);
+  font-weight: 420;
+  font-optical-sizing: auto;
+  letter-spacing: -0.02em;
+}
+
+/* ---- Focus: the same visible ring everywhere -------------------------------- */
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropzone,
+  .dropzone__icon,
+  .scan-camera__shutter {
+    transition: none;
+  }
+}

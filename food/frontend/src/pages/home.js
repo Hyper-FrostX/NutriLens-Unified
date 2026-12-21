@@ -62,7 +62,7 @@ function fileSize(bytes) {
 }
 
 export default function home() {
-  const page = el("div", { class: "page stack stack--lg" });
+  const page = el("div", { class: "page page--narrow stack stack--lg" });
 
   const fileInput = el("input", {
     type: "file",
@@ -231,11 +231,12 @@ export default function home() {
   /* -------------------------------------------------------------- Dropzone */
 
   dropzone.append(
-    el("div", { class: "dropzone__icon" }, icon("upload")),
-    el("div", { class: "dropzone__title", text: "Drop a meal photo here" }),
+    el("div", { class: "dropzone__icon" }, icon("camera")),
+    el("span", { class: "dropzone__eyebrow", text: "Scan · meal photo" }),
+    el("div", { class: "dropzone__title", text: "Scan a meal" }),
     el("div", {
       class: "dropzone__hint",
-      text: "Shoot from slightly above, with the whole plate in frame. JPEG, PNG or WebP up to " +
+      text: "Shoot from slightly above with the whole plate in frame. Drop a photo here or choose one — JPEG, PNG or WebP up to " +
         `${Math.round(maxBytes / 1048576)} MB.`,
     }),
     el(
@@ -412,13 +413,13 @@ export default function home() {
     el(
       "section",
       { class: "hero" },
-      el("h1", { class: "hero__title" }, "Estimate meal portions and macros ", el(
+      el("h1", { class: "hero__title" }, "What's on your ", el(
         "span",
-        { class: "hero__accent", text: "from one photo" }
+        { class: "hero__accent", text: "plate?" }
       )),
       el("p", {
         class: "hero__lede",
-        text: "Photograph a meal and get every item found, weighed and costed — calories, macros and micronutrients, with the measurement shown rather than hidden behind a single number.",
+        text: "Photograph a meal and see every item found, weighed and counted — calories, macros and micronutrients, with the working shown instead of hidden behind one number.",
       })
     ),
     previewHost,

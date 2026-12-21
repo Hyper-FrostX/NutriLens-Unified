@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
 import LabelNavigation from "./components/layout/LabelNavigation";
-import "./styles/components.css";
 import "./styles/labellens.css";
 import AccountPanel from "./features/nutrition/AccountPanel";
 import { createAuthSession } from "./features/auth/authSession.js";

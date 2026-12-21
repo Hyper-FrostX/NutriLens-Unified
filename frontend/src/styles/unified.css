@@ -70,14 +70,6 @@ body {
 }
 
 #app[data-unified] {
-  --workspace-primary: #1f6e4a;
-  --workspace-accent: #efece5;
-  --workspace-bg: #f6f4ef;
-  --workspace-card: #fbfaf7;
-  --workspace-ink: #1c1e1c;
-  --workspace-line: rgb(28 29 27 / 0.1);
-  --workspace-radius: 16px;
-  --workspace-shadow: 0 1px 2px rgb(28 29 27 / 0.05);
   --drawer-width: min(272px, 84vw);
   --drawer-duration: 200ms;
   grid-template-columns: 0px minmax(0, 1fr);
@@ -85,30 +77,11 @@ body {
   transition: grid-template-columns var(--drawer-duration) var(--ease-out);
 }
 
-:root:not([data-theme="light"]) #app[data-unified] {
-  --workspace-primary: #4fa87a;
-  --workspace-accent: #1f2320;
-  --workspace-bg: #111312;
-  --workspace-card: #181b19;
-  --workspace-ink: #eeece6;
-  --workspace-line: rgb(244 242 237 / 0.08);
-  --workspace-shadow: 0 1px 2px rgb(0 0 0 / 0.24);
-}
-
 #app[data-unified] > .main { padding-bottom: var(--space-lg); }
-#app[data-module="label"] > .main { background: var(--workspace-bg); }
 
 .topbar--unified,
 #app[data-unified] .unified-drawer {
-  --brand: var(--workspace-primary);
-  --brand-soft: var(--workspace-accent);
-  --brand-ink: var(--workspace-card);
-  --accent: var(--workspace-primary);
-  --surface-1: var(--workspace-card);
-  --surface-2: var(--workspace-accent);
-  --line: var(--workspace-line);
-  --text: var(--workspace-ink);
-  background: var(--workspace-card);
+  background: var(--surface-1);
 }
 
 .topbar--unified .topbar__brand { display: flex; }
@@ -156,7 +129,7 @@ body {
     position: fixed;
     inset: 0;
     z-index: calc(var(--z-nav) + 1);
-    background: rgb(13 26 18 / .54);
+    background: rgb(21 18 17 / .54);
     opacity: 0;
     visibility: hidden;
     transition: opacity var(--drawer-duration) ease, visibility var(--drawer-duration);

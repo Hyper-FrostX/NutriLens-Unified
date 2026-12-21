@@ -83,6 +83,7 @@ export function bindDrawer(app, drawer, header, outlet) {
     drawer.inert = !open;
     header.inert = outlet.inert = modal;
     app.querySelector(".skip-link").inert = modal;
+    for (const bar of app.querySelectorAll(".tabbar")) bar.inert = modal;
     if (modal) {
       drawer.setAttribute("role", "dialog");
       drawer.setAttribute("aria-modal", "true");
@@ -133,7 +134,11 @@ export function bindDrawer(app, drawer, header, outlet) {
 }
 
 export function tabbar(slots) {
-  const node = el("nav", { class: "tabbar", "aria-label": "Food Scan", "data-food-ui": slots ? "" : null });
+  const node = el("nav", {
+    class: "tabbar",
+    "aria-label": slots ? "Food Scan sections" : "Food Scan",
+    "data-food-ui": slots ? "" : null,
+  });
 
   const paint = () => {
     const current = location.pathname;

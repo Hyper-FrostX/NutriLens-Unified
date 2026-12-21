@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>LabelLens</title>
     <meta name="description" content="Estimate meal portions and macros from photos or analyze packaged food labels." />
-    <meta name="theme-color" content="#111312" />
+    <meta name="theme-color" content="#151211" />
     <meta name="color-scheme" content="dark light" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -19,7 +19,7 @@
         const theme = localStorage.getItem("nutriai.theme") || "system";
         const light = theme === "light" || (theme === "system" && matchMedia("(prefers-color-scheme: light)").matches);
         document.documentElement.dataset.theme = light ? "light" : "dark";
-        document.querySelector('meta[name="theme-color"]').content = light ? "#f6f4ef" : "#111312";
+        document.querySelector('meta[name="theme-color"]').content = light ? "#f6eee6" : "#151211";
       } catch {}
     </script>
   </head>

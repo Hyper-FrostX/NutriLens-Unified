@@ -103,8 +103,14 @@ h4 {
   text-wrap: balance; /* progressive: avoids one-word last lines in headings */
 }
 
+/* One canonical page-title size (step-3). Entry screens use .hero__title, which
+ * is larger. No page sets its own h1 size. */
 h1 {
-  font-size: var(--step-4);
+  font-family: var(--font-display);
+  font-size: var(--step-3);
+  font-weight: 400;
+  font-optical-sizing: auto;
+  letter-spacing: -0.028em;
 }
 h2 {
   font-size: var(--step-3);

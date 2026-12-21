@@ -41,7 +41,7 @@ export default function LabelUploadForm({
   const atLimit = photos.length >= MAX_LABEL_PHOTOS;
 
   return (
-    <form className="card card--pad-lg stack anim-rise label-upload" aria-label="Scan a food label" onSubmit={onSubmit}
+    <form className={"stack anim-rise label-upload" + (photo ? " card card--pad-lg" : "")} aria-label="Scan a food label" onSubmit={onSubmit}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
@@ -131,10 +131,11 @@ export default function LabelUploadForm({
         </>
       ) : (
         <div className={isDragOver ? "dropzone is-over" : "dropzone"}>
-          <span className="dropzone__icon"><Icon name="image" size={28} /></span>
-          <h2 className="dropzone__title">Add a label photo</h2>
-          <p className="dropzone__hint">Add separate photos if the nutrition and ingredients are on different sides.</p>
-          <div className="label-result-actions">
+          <span className="dropzone__icon"><Icon name="camera" size={22} /></span>
+          <span className="dropzone__eyebrow">Scan · package label</span>
+          <h2 className="dropzone__title">Scan a label</h2>
+          <p className="dropzone__hint">Add separate photos if the nutrition and ingredients are on different sides of the package.</p>
+          <div className="dropzone__actions">
             <Button type="button" variant="primary" onClick={() => onCamera()}>
               <Icon name="camera" size={17} /> Take a Photo
             </Button>
@@ -142,7 +143,7 @@ export default function LabelUploadForm({
               <Icon name="upload" size={17} /> Upload Image
             </Button>
           </div>
-          <p className="small muted">Up to four JPG, PNG or WebP photos, 15 MB each</p>
+          <p className="dropzone__note">Up to four JPG, PNG or WebP photos, 15 MB each</p>
         </div>
       )}
       <label className="field">

@@ -79,7 +79,7 @@ export default function settings() {
         "div",
         {},
         el("span", { class: "eyebrow", text: "Preferences" }),
-        el("h1", { style: { fontSize: "var(--step-3)" }, text: "Settings" })
+        el("h1", { text: "Settings" })
       ),
       status
     ),

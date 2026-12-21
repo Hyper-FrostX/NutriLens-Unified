@@ -43,12 +43,18 @@ export function openCamera({ onPhoto, onUpload, label = false }) {
   const video = el("video", { autoplay: true, muted: true, playsinline: true, "aria-label": "Live camera preview" });
   video.muted = true;
   const frame = el("div", { class: "scan-camera__frame", "data-label-frame": label ? "true" : "false" }, video);
-  const status = el("p", { class: "small muted", role: "status" });
+  const status = el("p", { class: "small", role: "status" });
   const actions = el("div", { class: "scan-camera__actions" });
-  const dialog = el("dialog", { class: "scan-camera card card--pad-lg", "aria-label": label ? "Label camera" : "Food camera" },
-    el("h2", { text: label ? "Photograph the label" : "Take a food photo" }),
-    label ? el("p", { class: "small muted", text: "Keep the nutrition table and ingredients inside the guide. Hold steady and avoid glare." }) : null,
-    frame, status, actions);
+  const dialog = el("dialog", { class: "scan-camera", "aria-label": label ? "Label camera" : "Food camera" },
+    el("div", { class: "scan-camera__head" },
+      el("h2", { text: label ? "Photograph the label" : "Photograph your meal" }),
+      el("span", { class: "scan-camera__badge", text: label ? "Label" : "Meal" })),
+    frame,
+    el("div", {},
+      label ? el("p", { class: "scan-camera__hint", text: "Keep the nutrition table and ingredients inside the corners. Hold steady and avoid glare." })
+        : el("p", { class: "scan-camera__hint", text: "Frame the whole plate from slightly above." }),
+      status),
+    actions);
   const opener = document.activeElement;
   let stream;
   let generation = 0;
@@ -76,8 +82,8 @@ export function openCamera({ onPhoto, onUpload, label = false }) {
     opener?.focus({ preventScroll: true });
   }
 
-  function button(text, onclick, primary = false) {
-    return el("button", { type: "button", class: "btn " + (primary ? "btn--primary" : "btn--outline"), text, onclick });
+  function button(text, onclick, primary = false, extraClass = "") {
+    return el("button", { type: "button", class: ["btn", primary ? "btn--primary" : "btn--outline", extraClass].filter(Boolean).join(" "), text, onclick });
   }
 
   const capture = button("Capture Photo", () => {
@@ -86,7 +92,8 @@ export function openCamera({ onPhoto, onUpload, label = false }) {
     degrees = 0;
     stop();
     showPreview();
-  }, true);
+  }, true, "scan-camera__shutter");
+  capture.setAttribute("aria-label", "Capture photo");
   const switchCamera = button("Switch Camera", () => {
     const index = devices.findIndex((device) => device.deviceId === deviceId);
     deviceId = devices[(index + 1) % devices.length]?.deviceId;
