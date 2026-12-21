@@ -162,24 +162,6 @@
   .label-packaging-row dd { display: grid; margin: 0; }
   .label-evidence-text { overflow-wrap: anywhere; white-space: pre-line; }
 
-  .label-answer-evidence {
-    padding-inline-start: 1.1rem;
-    list-style: disc;
-  }
-
-  .label-chat { overflow-wrap: anywhere; }
-  .label-chat .textarea { border-radius: var(--radius-md); }
-  .label-chat-message { padding: .75rem 1rem; border-radius: 18px; max-width: 90%; }
-  .label-chat-message--user {
-    align-self: flex-end;
-    background: var(--brand);
-    color: var(--brand-ink);
-    border-end-end-radius: 5px;
-  }
-  .label-chat-message--answer { background: var(--surface-2); border-end-start-radius: 5px; }
-  .label-chat-suggestions .btn { border-radius: var(--radius-pill); white-space: normal; }
-  .label-chat form > .btn { align-self: flex-end; }
-
   .label-edit-dialog {
     width: min(calc(100% - 2rem), 640px);
     max-height: calc(100dvh - 2rem);

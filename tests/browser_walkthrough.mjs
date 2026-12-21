@@ -614,7 +614,7 @@ walkthrough: try {
 
   await setValue("#product-question", "Does this contain milk?");
   await action("Send question");
-  await waitFor("label question answer", 'document.querySelector(".label-chat-message--answer")?.innerText.toLowerCase().includes("milk")');
+  await waitFor("label question answer", 'document.querySelector(".label-chat__assistant-message")?.innerText.toLowerCase().includes("milk")');
   await evaluate('document.querySelector(".label-chat").scrollIntoView({ block: "center" })');
   await screenshot("label-question-answer");
   checks.labelQuestion = true;

@@ -45,7 +45,7 @@ class TestFoodDetector(unittest.TestCase):
         self.assertEqual({region.area_px > 1000 for region in regions}, {False, True})
         self.assertFalse(np.any(regions[0].mask & regions[1].mask))
 
-    def test_detector_combines_segmentation_with_uncovered_yolo_proposals(self):
+    def test_detector_prioritizes_yolo_and_adds_uncovered_segments(self):
         shape = (100, 100)
         first_mask = np.zeros(shape, dtype=bool)
         first_mask[20:40, 20:40] = True
@@ -70,8 +70,9 @@ class TestFoodDetector(unittest.TestCase):
 
         segment.assert_called_once()
         self.assertEqual(len(results), 3)
-        self.assertEqual(sum(item.label == "pizza" for item in results), 0)
+        self.assertEqual(sum(item.label == "pizza" for item in results), 1)
         self.assertTrue(any(item.label == "apple" for item in results))
+        self.assertTrue(any(item.label == "vegetable_green" for item in results))
 
     def test_tableware_is_not_treated_as_a_food_class(self):
         self.assertFalse({"bowl", "cup", "wine glass"} & detection._FOOD_COCO_CLASSES)

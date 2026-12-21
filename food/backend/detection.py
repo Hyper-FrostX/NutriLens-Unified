@@ -586,28 +586,34 @@ def _iou(a: Detection, b: Detection) -> float:
 def _combine_detections(
     yolo: list[Detection], segmented: list[Detection]
 ) -> list[Detection]:
-    """Keep segment masks and add non-overlapping YOLO food proposals."""
-    combined = list(segmented)
-    for proposal in yolo:
-        duplicate = False
-        x, y, width, height = proposal.bbox
-        for region in segmented:
-            if region.mask is None:
-                continue
-            x1, y1 = max(0, x), max(0, y)
-            x2 = min(region.mask.shape[1], x + width)
-            y2 = min(region.mask.shape[0], y + height)
-            if x2 <= x1 or y2 <= y1:
-                continue
-            mask_area = max(1, int(region.mask.sum()))
-            covered = int(region.mask[y1:y2, x1:x2].sum()) / mask_area
-            if covered >= 0.35 or _iou(proposal, region) >= 0.35:
-                duplicate = True
-                break
-        if not duplicate and not any(_iou(proposal, region) >= 0.85 for region in combined):
-            combined.append(proposal)
+    """Keep YOLO proposals first, then fill remaining slots with distinct masks.
 
-    return sorted(combined, key=lambda detection: detection.area_px, reverse=True)
+    The detector proposals have much stronger held-out region matches than the
+    classical segmenter. Sorting the combined list by area let large, weak
+    segmenter regions evict those detector matches at the per-plate item cap.
+    Preserve detector order (already area-ranked) and append only masks that do
+    not substantially overlap a detector proposal. The caller applies the cap.
+    """
+    combined = list(yolo)
+    for region in segmented:
+        duplicate = False
+        if region.mask is not None:
+            mask_area = max(1, int(region.mask.sum()))
+            for proposal in yolo:
+                x, y, width, height = proposal.bbox
+                x1, y1 = max(0, x), max(0, y)
+                x2 = min(region.mask.shape[1], x + width)
+                y2 = min(region.mask.shape[0], y + height)
+                if x2 <= x1 or y2 <= y1:
+                    continue
+                covered = int(region.mask[y1:y2, x1:x2].sum()) / mask_area
+                if covered >= 0.35 or _iou(proposal, region) >= 0.35:
+                    duplicate = True
+                    break
+        if not duplicate and not any(_iou(region, kept) >= 0.85 for kept in combined):
+            combined.append(region)
+
+    return combined
 
 
 def _bbox_of(mask: np.ndarray) -> tuple[int, int, int, int]:

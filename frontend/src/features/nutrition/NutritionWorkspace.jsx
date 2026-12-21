@@ -457,6 +457,7 @@ export default function NutritionWorkspace({
           correctionNotice={correctionNotice} onEdit={openEditor} onPhotos={openPhotos} onReset={resetScan}
           renderQuestions={(suggestions, portions, currentPortion) => <ProductQuestionAnswer apiBaseUrl={apiBaseUrl}
             productContext={visibleReport.context} portions={portions} currentPortion={currentPortion}
+            productPhotoUrl={productPhoto?.url}
             key={visibleReport.revision} explanationLevel={explanationLevel} accessToken={accessToken}
             onAuthExpired={onAuthExpired} localOnly resultMode suggestions={suggestions} disabled={preferencesChanged} />} />
       ) : (

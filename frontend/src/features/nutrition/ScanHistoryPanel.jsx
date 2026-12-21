@@ -125,7 +125,7 @@ export default function ScanHistoryPanel({
       <NutritionReport analysisResult={report} servingSize={input.serving_size_text}
         extraction={input.corrections_confirmed ? null : source} scanEvidence={source}
         labelSource={source} scanMode={scanMode} resultSectionRef={savedReportRef} onReset={onAnalyzeClick}
-        renderQuestions={(suggestions) => <ProductQuestionAnswer apiBaseUrl={apiBaseUrl}
+        renderQuestions={(suggestions) => <ProductQuestionAnswer key={selectedReport.scanId} apiBaseUrl={apiBaseUrl}
           productContext={buildProductQuestionContext(input, report)} explanationLevel={report.explanation_level}
           accessToken={accessToken} onAuthExpired={onAuthExpired} localOnly resultMode suggestions={suggestions} />} />
     </div>;
@@ -199,7 +199,7 @@ export default function ScanHistoryPanel({
                   {report && <Button variant="ghost" size="sm" type="button" id={"saved-label-" + scan.id}
                     onClick={(event) => {
                       historyTrigger.current = event.currentTarget.id;
-                      setSelectedReport({ report, input: latestReport.analysis_data.input ?? {}, label: scan.extracted_label });
+                      setSelectedReport({ scanId: scan.id, report, input: latestReport.analysis_data.input ?? {}, label: scan.extracted_label });
                     }}>View report</Button>}
                 </article>
               );
